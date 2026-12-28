@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NestPhotoCounter.App/NestPhotoCounter.App.csproj" />
+    <Project Path="src/NestPhotoCounter.Core/NestPhotoCounter.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NestPhotoCounter.TestPhotos/NestPhotoCounter.TestPhotos.csproj" />
+    <Project Path="tests/NestPhotoCounter.Tests/NestPhotoCounter.Tests.csproj" />
+  </Folder>
+</Solution>
