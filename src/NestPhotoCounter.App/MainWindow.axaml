@@ -33,7 +33,8 @@
       <Setter Property="Background" Value="#24415C" />
       <Setter Property="BorderBrush" Value="#7CC4FF" />
     </Style>
-    <Style Selector="app|NumberBox">
+    <!-- A number box has the design of a text box, so a selector for its own type finds nothing. -->
+    <Style Selector="TextBox.number">
       <Setter Property="Width" Value="60" />
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="Margin" Value="4,0" />
@@ -133,14 +134,15 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,68,68,68" Margin="0,10,0,2" IsVisible="{Binding HasPhotos}">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,68,68,68" Margin="0,10,14,2" IsVisible="{Binding HasPhotos}">
         <TextBlock Foreground="#B8B8B8" Text="{x:Static app:Texts.Species}" />
         <TextBlock Grid.Column="1" Classes="head" Text="{x:Static app:Texts.Adults}" />
         <TextBlock Grid.Column="2" Classes="head" Text="{x:Static app:Texts.Chicks}" />
         <TextBlock Grid.Column="3" Classes="head" Text="{x:Static app:Texts.Eggs}" />
       </Grid>
-      <ScrollViewer>
-        <StackPanel>
+      <ScrollViewer Name="LinesArea">
+        <!-- The space at the right is for the scroll bar. -->
+        <StackPanel Margin="0,0,14,0">
           <StackPanel IsVisible="{Binding HasPhotos}">
             <TextBlock Name="NoLines" Text="{x:Static app:Texts.NoLines}" IsVisible="{Binding Count.HasNoLines}"
                        Margin="0,6" />
@@ -151,11 +153,11 @@
                     <Grid ColumnDefinitions="*,68,68,68">
                       <TextBlock Text="{Binding Species.Name}" VerticalAlignment="Center" FontSize="16"
                                  TextWrapping="Wrap" />
-                      <app:NumberBox Grid.Column="1" Text="{Binding Adults.Text}"
+                      <app:NumberBox Grid.Column="1" Classes="number" Text="{Binding Adults.Text}"
                                      AutomationProperties.Name="{Binding Adults.Name}" />
-                      <app:NumberBox Grid.Column="2" Text="{Binding Chicks.Text}"
+                      <app:NumberBox Grid.Column="2" Classes="number" Text="{Binding Chicks.Text}"
                                      AutomationProperties.Name="{Binding Chicks.Name}" />
-                      <app:NumberBox Grid.Column="3" Text="{Binding Eggs.Text}"
+                      <app:NumberBox Grid.Column="3" Classes="number" Text="{Binding Eggs.Text}"
                                      AutomationProperties.Name="{Binding Eggs.Name}" />
                     </Grid>
                   </Border>

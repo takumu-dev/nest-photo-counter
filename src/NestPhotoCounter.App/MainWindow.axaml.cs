@@ -29,6 +29,8 @@ internal sealed partial class MainWindow : Window
         // A line is selected when the user clicks on it or goes to one of its boxes.
         Lines.AddHandler(PointerPressedEvent, OnLineTouched, RoutingStrategies.Tunnel);
         Lines.AddHandler(GotFocusEvent, OnLineTouched, RoutingStrategies.Bubble);
+        // A long error message makes the list of lines smaller.
+        LinesArea.SizeChanged += (_, _) => ShowSelectedLine();
     }
 
     /// <summary>Is complete when the saved counts are open, or when the window shows why not.</summary>
@@ -124,7 +126,7 @@ internal sealed partial class MainWindow : Window
             default:
                 if (_model.Count.Species.FirstOrDefault(one => one.Key == SpeciesKey(key)) is { } species)
                 {
-                    _model.Count.SelectSpecies(species);
+                    SelectSpecies(species);
                     return true;
                 }
 
@@ -156,11 +158,25 @@ internal sealed partial class MainWindow : Window
     // The first box of the selected line, or of the first line. From there, Tab goes through all boxes.
     private bool FocusFirstBox()
     {
-        Control? line = Lines.GetRealizedContainers()
-            .OrderByDescending(container => container.DataContext is LineViewModel { IsSelected: true })
-            .FirstOrDefault();
+        Control? line = SelectedContainer() ?? Lines.GetRealizedContainers().FirstOrDefault();
         return line?.GetVisualDescendants().OfType<NumberBox>().FirstOrDefault()?.Focus(NavigationMethod.Tab) == true;
     }
+
+    private void SelectSpecies(Species species)
+    {
+        _model.Count.SelectSpecies(species);
+        ShowSelectedLine();
+    }
+
+    private void ShowSelectedLine()
+    {
+        // A new line has no position before the next layout of the window.
+        UpdateLayout();
+        SelectedContainer()?.BringIntoView();
+    }
+
+    private Control? SelectedContainer() =>
+        Lines.GetRealizedContainers().FirstOrDefault(one => one.DataContext is LineViewModel { IsSelected: true });
 
     private async void Move(int step) => await _model.MoveAsync(step);
 
@@ -210,7 +226,7 @@ internal sealed partial class MainWindow : Window
     {
         if (sender is Control { DataContext: Species species })
         {
-            _model.Count.SelectSpecies(species);
+            SelectSpecies(species);
         }
     }
 

@@ -33,9 +33,9 @@ internal static class Texts
     public const string Saved = "Saved";
 
     public const string Keys =
-        "A, C, E: one adult, chick or egg more\nShift with A, C, E: one less\n"
+        "A, C, E: one adult, chick or egg more. With Shift: one less\n"
         + "Tab: type a number. Enter: back to the keys\nDelete: remove the selected line\n"
-        + "Space or right arrow: next photo\nLeft arrow: previous photo";
+        + "Space or right arrow: next photo. Left arrow: previous";
 
     public const string Start = "Select the folder that contains the camera folders.";
     public const string NoCameraFolders = "This folder contains no camera folders. Select the folder above them.";

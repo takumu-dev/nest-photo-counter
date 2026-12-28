@@ -1,8 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 using Microsoft.Data.Sqlite;
 using NestPhotoCounter.App;
@@ -351,6 +354,48 @@ public sealed class CountingWindowTests : WindowTest
     }
 
     [AvaloniaFact]
+    public async Task The_selected_line_is_always_visible()
+    {
+        AddThreeVisits();
+        // The height that a small laptop screen has for the content of the window.
+        Window.Height = 690;
+        await OpenAsync(Camera);
+
+        Press(PhysicalKey.Digit1, PhysicalKey.Digit2, PhysicalKey.O, PhysicalKey.S);
+        await WaitForSavedAsync();
+        FullDisk.Set(Service, true);
+        Press(PhysicalKey.X);
+        AssertSelectedLineIsVisible("Unknown bird");
+
+        // The error needs more space than "Saved", and the list gets smaller.
+        await WaitForAsync(() => IsNotSaved());
+        AssertSelectedLineIsVisible("Unknown bird");
+        Press(PhysicalKey.Digit1);
+        AssertSelectedLineIsVisible(Stork);
+    }
+
+    [AvaloniaFact]
+    public async Task An_empty_box_shows_a_dash_and_the_bar_at_the_side_does_not_hide_a_box()
+    {
+        AddThreeVisits();
+        Window.Height = 690;
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1, PhysicalKey.Digit2, PhysicalKey.O, PhysicalKey.S, PhysicalKey.X);
+        Window.UpdateLayout();
+
+        NumberBox[] boxes = [.. Find<ItemsControl>("Lines").GetVisualDescendants().OfType<NumberBox>()];
+        Assert.Equal(15, boxes.Length);
+        Assert.All(boxes, box => Assert.Equal("–", box.PlaceholderText));
+        ScrollViewer area = Find<ScrollViewer>("LinesArea");
+        ScrollBar bar = area.GetVisualDescendants().OfType<ScrollBar>()
+            .Single(one => one.TemplatedParent == area && one.Orientation == Orientation.Vertical);
+        Assert.True(bar.IsVisible);
+        Assert.All(boxes, box => Assert.True(Right(box) <= bar.TranslatePoint(default, Window)!.Value.X));
+
+        double Right(NumberBox box) => box.TranslatePoint(new Point(box.Bounds.Width, 0), Window)!.Value.X;
+    }
+
+    [AvaloniaFact]
     public async Task All_actions_are_possible_with_the_mouse()
     {
         AddThreeVisits();
@@ -489,6 +534,15 @@ public sealed class CountingWindowTests : WindowTest
         LineBorders().SingleOrDefault(border => border.Classes.Contains("selected"))?.DataContext is LineViewModel line
             ? line.Species.Name
             : null;
+
+    private void AssertSelectedLineIsVisible(string name)
+    {
+        Border line = Assert.Single(LineBorders(), border => border.Classes.Contains("selected"));
+        Assert.Equal(name, ((LineViewModel)line.DataContext!).Species.Name);
+        ScrollViewer area = Find<ScrollViewer>("LinesArea");
+        double top = line.TranslatePoint(default, area)!.Value.Y;
+        Assert.InRange(top, 0, area.Bounds.Height - line.Bounds.Height);
+    }
 
     private Border[] LineBorders()
     {
