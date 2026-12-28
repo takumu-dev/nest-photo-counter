@@ -8,8 +8,13 @@ counting comes next. The [specification](docs/specs/photo-counter-v1.md) describ
 
 ## Use the app
 
-1. Extract the package, and start `nest-photo-counter` in its folder. An installation or a network
-   is not necessary.
+1. Copy the package to a folder of your computer and extract it. An installation, administrator
+   rights or a network is not necessary.
+   - **Windows:** Double-click `nest-photo-counter.exe`. If Windows says "Windows protected your
+     PC", select "More info" and then "Run anyway". The app has no signature, and this is the cause.
+   - **Ubuntu:** Double-click `nest-photo-counter`. Do not extract the package on a USB stick. A
+     stick with the format FAT32 cannot mark a file as a program, and Ubuntu then says "There is no
+     app installed for “Executable” files".
 2. Select the folder that contains the camera folders.
 3. Select a camera folder. The app shows the photos of all visit folders, sorted by the time of the
    camera. A photo without a time comes last.
