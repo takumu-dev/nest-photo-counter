@@ -71,6 +71,10 @@ internal static class Texts
         $"The app cannot open the saved counts in the folder {folder}. You cannot count now. The app did not change "
         + $"the counts.\n\n{reason}";
 
+    public static string NoSafeMode(string folder) =>
+        $"The disk with the folder {folder} cannot save counts in a safe way. You cannot count now. This folder must "
+        + "be on the internal disk of the computer.";
+
     public static string CannotReadCounts(string reason) =>
         $"The app cannot read the saved counts. Close the app and start it again.\n\n{reason}";
 

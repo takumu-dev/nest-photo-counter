@@ -4,7 +4,8 @@ A desktop app to count birds in the photos of nest cameras. It runs on Windows 1
 Ubuntu 24.04, needs no network, and never changes a photo.
 
 There is no release yet. The app can show the photos of a camera in the order of their time, and
-count the birds of a photo with the keyboard. The species and the observer are samples. The [specification](docs/specs/photo-counter-v1.md) describes the full app.
+count the birds of a photo with the keyboard. The species and the observer are samples. The
+[specification](docs/specs/photo-counter-v1.md) describes the full app.
 
 ## Use the app
 

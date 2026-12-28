@@ -65,6 +65,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             {
                 DatabaseState.InUse => Texts.InUse,
                 DatabaseState.Newer => Texts.NewerDatabase,
+                DatabaseState.NoSafeMode => Texts.NoSafeMode(service.DataFolder),
                 _ => Texts.Start,
             };
         }
@@ -207,6 +208,12 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         try
         {
             count = await service.ReadCountAsync(photo);
+        }
+        catch (Exception error) when (
+            stop.IsCancellationRequested && (error is InvalidOperationException || IsExpected(error)))
+        {
+            // The window is closed, and the database too. Or the user opened another folder.
+            return;
         }
         catch (Exception error) when (IsExpected(error))
         {

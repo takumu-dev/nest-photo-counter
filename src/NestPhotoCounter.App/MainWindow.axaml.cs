@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -27,7 +28,7 @@ internal sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
         // A line is selected when the user clicks on it or goes to one of its boxes.
-        Lines.AddHandler(PointerPressedEvent, OnLineTouched, RoutingStrategies.Tunnel);
+        Lines.AddHandler(PointerPressedEvent, OnLinePressed, RoutingStrategies.Tunnel);
         Lines.AddHandler(GotFocusEvent, OnLineTouched, RoutingStrategies.Bubble);
         // A long error message makes the list of lines smaller.
         LinesArea.SizeChanged += (_, _) => ShowSelectedLine();
@@ -72,6 +73,14 @@ internal sealed partial class MainWindow : Window
         _ => null,
     };
 
+    private static CountBox? KeyBox(Key key) => key switch
+    {
+        Key.A => CountBox.Adults,
+        Key.C => CountBox.Chicks,
+        Key.E => CountBox.Eggs,
+        _ => null,
+    };
+
     // The keys belong to the photo, except in a number box and in the open list of camera folders.
     private bool KeysArePhotoKeys() =>
         _model.HasPhotos && !CameraFolders.IsDropDownOpen && FocusManager?.GetFocusedElement() is not NumberBox;
@@ -109,21 +118,18 @@ internal sealed partial class MainWindow : Window
             case Key.Left:
                 Move(-1);
                 return true;
-            case Key.A:
-                _model.Count.AddOne(CountBox.Adults);
-                return true;
-            case Key.C:
-                _model.Count.AddOne(CountBox.Chicks);
-                return true;
-            case Key.E:
-                _model.Count.AddOne(CountBox.Eggs);
-                return true;
             case Key.Delete:
                 _model.Count.RemoveLine();
                 return true;
             case Key.Tab:
                 return FocusFirstBox();
             default:
+                if (KeyBox(key) is { } box)
+                {
+                    _model.Count.AddOne(box);
+                    return true;
+                }
+
                 if (_model.Count.Species.FirstOrDefault(one => one.Key == SpeciesKey(key)) is { } species)
                 {
                     SelectSpecies(species);
@@ -136,24 +142,19 @@ internal sealed partial class MainWindow : Window
 
     private bool OnShiftKey(Key key)
     {
-        CountBox? box = key switch
+        if (KeyBox(key) is not { } box)
         {
-            Key.A => CountBox.Adults,
-            Key.C => CountBox.Chicks,
-            Key.E => CountBox.Eggs,
-            _ => null,
-        };
-        if (box is { } one)
-        {
-            _model.Count.RemoveOne(one);
+            return false;
         }
 
-        return box is not null;
+        _model.Count.RemoveOne(box);
+        return true;
     }
 
     // Without this, a letter also searches in the list of camera folders, and opens another one.
     private void OnTextInput(object? sender, TextInputEventArgs e) =>
-        e.Handled = KeysArePhotoKeys() || (_model.HasPhotos && _model.IsBusy);
+        e.Handled = KeysArePhotoKeys()
+            || (_model.IsBusy && CameraFolders is { SelectedItem: not null, IsDropDownOpen: false });
 
     // The first box of the selected line, or of the first line. From there, Tab goes through all boxes.
     private bool FocusFirstBox()
@@ -179,6 +180,19 @@ internal sealed partial class MainWindow : Window
         Lines.GetRealizedContainers().FirstOrDefault(one => one.DataContext is LineViewModel { IsSelected: true });
 
     private async void Move(int step) => await _model.MoveAsync(step);
+
+    private void OnLinePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<NumberBox>(includeSelf: true) is null)
+        {
+            GiveKeysToPhoto();
+        }
+
+        OnLineTouched(sender, e);
+    }
+
+    // After a click, a digit must not go to a box of another line that had the focus before.
+    private void GiveKeysToPhoto() => PhotoArea.Focus();
 
     private void OnLineTouched(object? sender, RoutedEventArgs e)
     {
@@ -226,6 +240,7 @@ internal sealed partial class MainWindow : Window
     {
         if (sender is Control { DataContext: Species species })
         {
+            GiveKeysToPhoto();
             SelectSpecies(species);
         }
     }
@@ -234,6 +249,7 @@ internal sealed partial class MainWindow : Window
     {
         if (sender is Control { Tag: CountBox box })
         {
+            GiveKeysToPhoto();
             _model.Count.AddOne(box);
         }
     }
@@ -242,11 +258,16 @@ internal sealed partial class MainWindow : Window
     {
         if (sender is Control { Tag: CountBox box })
         {
+            GiveKeysToPhoto();
             _model.Count.RemoveOne(box);
         }
     }
 
-    private void OnRemoveLine(object? sender, RoutedEventArgs e) => _model.Count.RemoveLine();
+    private void OnRemoveLine(object? sender, RoutedEventArgs e)
+    {
+        GiveKeysToPhoto();
+        _model.Count.RemoveLine();
+    }
 
     private void OnPrevious(object? sender, RoutedEventArgs e) => Move(-1);
 

@@ -69,6 +69,28 @@ public sealed class CountStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task The_app_refuses_a_database_without_the_safe_mode()
+    {
+        AppService service = new(_root.DataFolder);
+        _services.Add(service);
+        // A database in the memory cannot have WAL. Some network disks are the same.
+        service.Store.Connection.ConnectionString = "Data Source=:memory:";
+
+        Assert.Equal(DatabaseState.NoSafeMode, await service.OpenDatabaseAsync());
+    }
+
+    [Fact]
+    public async Task A_count_with_an_unknown_species_is_an_error()
+    {
+        AppService service = await StartAsync();
+        Photo photo = await PhotoAsync(service);
+        await service.SaveCountAsync(photo, PhotoCount.Empty.AddLine(new Species(Guid.NewGuid(), "Other", 'Q')));
+
+        // Without the line, the next save would remove it from the database.
+        await Assert.ThrowsAsync<IOException>(() => service.ReadCountAsync(photo));
+    }
+
+    [Fact]
     public async Task A_new_save_replaces_the_lines_of_the_photo()
     {
         AppService service = await StartAsync();

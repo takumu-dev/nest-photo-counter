@@ -126,7 +126,7 @@ internal sealed class CountStore : IDisposable
             // Both together keep each complete transaction after a power failure.
             if (Ask("PRAGMA journal_mode = WAL") is not "wal")
             {
-                throw new IOException("The disk does not support the safe mode of the database.");
+                return DatabaseState.NoSafeMode;
             }
 
             Execute("PRAGMA synchronous = FULL");
@@ -200,7 +200,10 @@ internal sealed class CountStore : IDisposable
         while (reader.Read())
         {
             Guid id = new(reader.GetFieldValue<byte[]>(0), bigEndian: true);
-            lines.Add(new SpeciesLine(species.Single(one => one.Id == id), Number(1), Number(2), Number(3)));
+            // Without this line, the next save would remove it from the database.
+            Species known = species.FirstOrDefault(one => one.Id == id)
+                ?? throw new IOException($"A saved count has a species that is not in the list: {id}");
+            lines.Add(new SpeciesLine(known, Number(1), Number(2), Number(3)));
         }
 
         return lines.Count == 0 ? PhotoCount.Empty : new PhotoCount(lines);
@@ -212,25 +215,24 @@ internal sealed class CountStore : IDisposable
     {
         // Without "Commit", the end of the block takes all changes back.
         using SqliteTransaction transaction = _connection.BeginTransaction();
-        Execute(
+        // The update changes nothing, but without it a photo that is already there gives no id.
+        object savedPhoto = Ask(
             """
             INSERT INTO photo (camera_folder, visit_folder, path) VALUES ($camera, $visit, $path)
-            ON CONFLICT DO NOTHING
-            """,
-            ("$camera", photo.CameraFolder),
-            ("$visit", photo.VisitFolder),
-            ("$path", photo.Path));
-        object result = Ask(
-            """
-            INSERT INTO result (photo_id, observer_id, count_type, changed_at)
-            SELECT id, $observer, $type, $time FROM photo
-            WHERE camera_folder = $camera AND visit_folder = $visit AND path = $path
-            ON CONFLICT (photo_id, observer_id, count_type) DO UPDATE SET changed_at = excluded.changed_at
+            ON CONFLICT (camera_folder, visit_folder, path) DO UPDATE SET path = excluded.path
             RETURNING id
             """,
             ("$camera", photo.CameraFolder),
             ("$visit", photo.VisitFolder),
-            ("$path", photo.Path),
+            ("$path", photo.Path))!;
+        object result = Ask(
+            """
+            INSERT INTO result (photo_id, observer_id, count_type, changed_at)
+            VALUES ($photo, $observer, $type, $time)
+            ON CONFLICT (photo_id, observer_id, count_type) DO UPDATE SET changed_at = excluded.changed_at
+            RETURNING id
+            """,
+            ("$photo", savedPhoto),
             ("$observer", Bytes(observer.Id)),
             ("$type", FirstCount),
             ("$time", _clock.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)))!;

@@ -42,7 +42,6 @@
       <Setter Property="TextAlignment" Value="Center" />
       <Setter Property="PlaceholderText" Value="{x:Static app:Texts.EmptyBox}" />
     </Style>
-    <!-- The keys stay with the photo after a click on one of these buttons. -->
     <Style Selector="Button.count">
       <Setter Property="Focusable" Value="False" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />

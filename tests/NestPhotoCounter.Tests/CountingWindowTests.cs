@@ -289,8 +289,7 @@ public sealed class CountingWindowTests : WindowTest
         Press(PhysicalKey.A);
         await WaitForAsync(() => IsNotSaved());
         Press(PhysicalKey.Space);
-        await SettleAsync();
-        Assert.True(IsNotSaved());
+        await WaitForAsync(() => IsNotSaved());
         Assert.Equal("1 of 3", Text("PhotoPosition"));
         Assert.Equal([$"{Stork}: 2 _ _"], Lines());
 
@@ -429,6 +428,65 @@ public sealed class CountingWindowTests : WindowTest
         Assert.Equal([$"{Stork}: 2 1 0"], Lines());
         // The box with the focus is gone, and the keys go to the photo again.
         await PressAsync(PhysicalKey.Space, "2 of 3");
+    }
+
+    [AvaloniaFact]
+    public async Task After_a_click_the_keys_go_to_the_photo_and_not_to_the_box_from_before()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1, PhysicalKey.Digit2);
+
+        // A digit in the box of the swan would change the swan, but the user sees that the stork is selected.
+        Action[] clicks =
+        [
+            () => Click(SpeciesButton(Stork)),
+            () => Click(LineBorders()[0].GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == Stork)),
+            () => Click("AddAdult"),
+            () => Click("RemoveEgg"),
+            () => Click("RemoveLine"),
+        ];
+        foreach (Action click in clicks)
+        {
+            Click(LineBorders()[1].GetVisualDescendants().OfType<NumberBox>().First());
+            Assert.IsType<NumberBox>(Window.FocusManager!.GetFocusedElement());
+            click();
+            Assert.Same(Find<Panel>("PhotoArea"), Window.FocusManager!.GetFocusedElement());
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_key_while_a_camera_folder_loads_does_not_open_another_one()
+    {
+        Root.AddPhoto($"{Camera}/2026-06-14/IMG_0001.JPG");
+        Root.AddPhoto("CAM02_SiteB/2026-06-14/IMG_0001.JPG");
+        await StartAsync();
+        ComboBox folders = Find<ComboBox>("CameraFolders");
+        folders.Focus();
+        // Without a camera folder, a letter searches in the list.
+        Window.KeyTextInput("c");
+        Assert.Equal(Camera, folders.SelectedItem);
+        folders.SelectedItem = "CAM02_SiteB";
+
+        Window.KeyTextInput("c");
+
+        await WaitForAsync(() => Text("CameraFolder") is not null);
+        Assert.Equal("CAM02_SiteB", Text("CameraFolder"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_window_can_close_while_the_next_photo_opens()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        MainViewModel model = (MainViewModel)Window.DataContext!;
+
+        // The end of the app can close the database a moment before the app reads the count of the next photo.
+        Service.Dispose();
+        Task move = model.MoveAsync(1);
+        Window.Close();
+        await move;
+        Assert.False(Window.IsVisible);
     }
 
     [AvaloniaFact]

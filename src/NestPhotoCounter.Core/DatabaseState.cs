@@ -11,4 +11,7 @@ public enum DatabaseState
 
     /// <summary>A newer version of the app made the database. This version does not change it.</summary>
     Newer,
+
+    /// <summary>The disk does not support the mode that keeps each saved count after a power failure.</summary>
+    NoSafeMode,
 }
