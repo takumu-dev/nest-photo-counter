@@ -46,6 +46,12 @@ TEXTS = {
     "Avalonia.X11": ["Avalonia"],
     "MetadataExtractor": ["MetadataExtractor"],
     "MicroCom.Runtime": ["MicroCom.Runtime"],
+    "Microsoft.Data.Sqlite": ["Microsoft.Data.Sqlite"],
+    "Microsoft.Data.Sqlite.Core": ["Microsoft.Data.Sqlite"],
+    "SQLitePCLRaw.bundle_e_sqlite3": ["SQLitePCLRaw"],
+    "SQLitePCLRaw.core": ["SQLitePCLRaw"],
+    "SQLitePCLRaw.lib.e_sqlite3": ["SQLitePCLRaw", "SQLite"],
+    "SQLitePCLRaw.provider.e_sqlite3": ["SQLitePCLRaw"],
     "Tmds.DBus.Protocol": ["Tmds.DBus.Protocol"],
     "XmpCore": ["XmpCore"],
 }

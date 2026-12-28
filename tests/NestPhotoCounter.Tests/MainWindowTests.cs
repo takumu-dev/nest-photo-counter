@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -11,18 +10,8 @@ using Xunit;
 namespace NestPhotoCounter.Tests;
 
 /// <summary>The main window with real photos. The keys and the mouse go through the window.</summary>
-public sealed class MainWindowTests : IDisposable
+public sealed class MainWindowTests : WindowTest
 {
-    private const string Camera = "CAM01_SiteA";
-    private readonly PhotoRoot _root = new();
-    private readonly MainWindow _window = new() { Width = 1366, Height = 768 };
-
-    public void Dispose()
-    {
-        _window.Close();
-        _root.Dispose();
-    }
-
     [AvaloniaFact]
     public async Task The_first_photo_shows_with_its_folders_its_name_and_its_time()
     {
@@ -74,7 +63,7 @@ public sealed class MainWindowTests : IDisposable
     {
         AddThreeVisits();
         // This photo needs more time than the two others.
-        _root.Add(
+        Root.Add(
             $"{Camera}/2026-06-28/IMG_0001.JPG", SamplePhoto.Make("large", "2026:06:28 08:00:00", width: 5000));
         await OpenAsync(Camera);
         await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
@@ -110,9 +99,9 @@ public sealed class MainWindowTests : IDisposable
     [AvaloniaFact]
     public async Task A_damaged_photo_shows_a_message_and_the_next_photo_shows()
     {
-        _root.AddPhoto($"{Camera}/2026-06-14/a.jpg");
-        _root.Add($"{Camera}/2026-06-14/b.jpg", "This is not a photo."u8.ToArray());
-        _root.AddPhoto($"{Camera}/2026-06-14/c.jpg");
+        Root.AddPhoto($"{Camera}/2026-06-14/a.jpg");
+        Root.Add($"{Camera}/2026-06-14/b.jpg", "This is not a photo."u8.ToArray());
+        Root.AddPhoto($"{Camera}/2026-06-14/c.jpg");
         await OpenAsync(Camera);
 
         await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
@@ -129,8 +118,8 @@ public sealed class MainWindowTests : IDisposable
     public async Task A_photo_that_is_not_complete_shows_with_a_message()
     {
         byte[] photo = await File.ReadAllBytesAsync(
-            _root.AddPhoto($"{Camera}/2026-06-14/a.jpg"), TestContext.Current.CancellationToken);
-        _root.Add($"{Camera}/2026-06-14/b.jpg", photo[..(photo.Length / 2)]);
+            Root.AddPhoto($"{Camera}/2026-06-14/a.jpg"), TestContext.Current.CancellationToken);
+        Root.Add($"{Camera}/2026-06-14/b.jpg", photo[..(photo.Length / 2)]);
         await OpenAsync(Camera);
         Assert.Null(Text("Message"));
 
@@ -148,11 +137,11 @@ public sealed class MainWindowTests : IDisposable
     public async Task A_photo_with_an_impossible_size_shows_a_message()
     {
         byte[] photo = await File.ReadAllBytesAsync(
-            _root.AddPhoto($"{Camera}/2026-06-14/a.jpg"), TestContext.Current.CancellationToken);
+            Root.AddPhoto($"{Camera}/2026-06-14/a.jpg"), TestContext.Current.CancellationToken);
         // The height and the width come after the start of the frame, its length and its precision.
         int frame = photo.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0xC0]);
         photo.AsSpan(frame + 5, 4).Fill(0x50);
-        _root.Add($"{Camera}/2026-06-14/a.jpg", photo);
+        Root.Add($"{Camera}/2026-06-14/a.jpg", photo);
 
         await OpenAsync(Camera);
 
@@ -164,7 +153,7 @@ public sealed class MainWindowTests : IDisposable
     {
         AddThreeVisits();
         await OpenAsync(Camera);
-        Directory.Delete(Path.Combine(_root.Folder, Camera, "2026-06-21"), recursive: true);
+        Directory.Delete(Path.Combine(Root.Folder, Camera, "2026-06-21"), recursive: true);
 
         await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
         Assert.Contains("disk is connected", Text("Message"), StringComparison.Ordinal);
@@ -178,12 +167,12 @@ public sealed class MainWindowTests : IDisposable
     {
         AddThreeVisits();
         await StartAsync();
-        Directory.Delete(_root.Folder, recursive: true);
+        Directory.Delete(Root.Folder, recursive: true);
 
         Find<ComboBox>("CameraFolders").SelectedItem = Camera;
         await WaitForAsync(() => Text("Message")?.Contains("disk is connected", StringComparison.Ordinal) == true);
 
-        await _window.OpenPhotoRootAsync(_root.Folder);
+        await Window.OpenPhotoRootAsync(Root.Folder);
         Assert.Contains("disk is connected", Text("Message"), StringComparison.Ordinal);
         Assert.Equal(0, Find<ComboBox>("CameraFolders").ItemCount);
     }
@@ -193,7 +182,7 @@ public sealed class MainWindowTests : IDisposable
     {
         AddThreeVisits();
         await StartAsync();
-        string camera = Path.Combine(_root.Folder, Camera);
+        string camera = Path.Combine(Root.Folder, Camera);
         Directory.Move(camera, camera + "-gone");
         Find<ComboBox>("CameraFolders").SelectedItem = Camera;
         await WaitForAsync(() => Text("Message")?.Contains("disk is connected", StringComparison.Ordinal) == true);
@@ -209,22 +198,22 @@ public sealed class MainWindowTests : IDisposable
     public async Task The_window_tells_when_the_app_cannot_read_a_photo()
     {
         AddThreeVisits();
-        string locked = _root.AddPhoto($"{Camera}/b.jpg");
-        locked = _root.AddPhoto($"{Camera}/2026-06-14/b.jpg");
+        string locked = Root.AddPhoto($"{Camera}/b.jpg");
+        locked = Root.AddPhoto($"{Camera}/2026-06-14/b.jpg");
         await using FileStream other = new(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
         await OpenAsync(Camera);
 
         Assert.Equal($"{Texts.OutsideVisitFolders(1)}\n\n{Texts.UnreadablePhotos(1)}", Text("Notice"));
 
-        await _window.OpenPhotoRootAsync(_root.Folder);
+        await Window.OpenPhotoRootAsync(Root.Folder);
         Assert.Null(Text("Notice"));
     }
 
     [AvaloniaFact]
     public async Task A_photo_without_a_time_says_so()
     {
-        _root.AddPhoto($"{Camera}/2026-06-14/a.jpg");
+        Root.AddPhoto($"{Camera}/2026-06-14/a.jpg");
         await OpenAsync(Camera);
 
         Assert.Equal(Texts.NoCameraTime, Text("CameraTime"));
@@ -237,8 +226,8 @@ public sealed class MainWindowTests : IDisposable
         await OpenAsync(Camera);
         Assert.Null(Text("Notice"));
 
-        _root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
-        _root.AddPhoto("CAM02_SiteB/b.jpg");
+        Root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
+        Root.AddPhoto("CAM02_SiteB/b.jpg");
         await OpenAsync("CAM02_SiteB");
         Assert.Equal(Texts.OutsideVisitFolders(1), Text("Notice"));
     }
@@ -250,7 +239,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(Texts.NoCameraFolders, Text("Message"));
 
         AddThreeVisits();
-        Directory.CreateDirectory(Path.Combine(_root.Folder, "CAM02_SiteB"));
+        Directory.CreateDirectory(Path.Combine(Root.Folder, "CAM02_SiteB"));
         await OpenAsync(Camera);
         Find<ComboBox>("CameraFolders").SelectedItem = "CAM02_SiteB";
         await WaitForAsync(() => Text("Message") == Texts.NoPhotos);
@@ -261,7 +250,7 @@ public sealed class MainWindowTests : IDisposable
     [AvaloniaFact]
     public async Task A_camera_folder_with_photos_only_outside_visit_folders_tells_the_user()
     {
-        _root.AddPhoto($"{Camera}/a.jpg");
+        Root.AddPhoto($"{Camera}/a.jpg");
         await StartAsync();
 
         Find<ComboBox>("CameraFolders").SelectedItem = Camera;
@@ -275,8 +264,8 @@ public sealed class MainWindowTests : IDisposable
     public async Task The_camera_folder_that_the_user_selected_last_shows()
     {
         // The first camera folder needs more time than the second one.
-        _root.Add($"{Camera}/2026-06-14/a.jpg", SamplePhoto.Make("large", null, width: 5000));
-        _root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
+        Root.Add($"{Camera}/2026-06-14/a.jpg", SamplePhoto.Make("large", null, width: 5000));
+        Root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
         await StartAsync();
 
         Find<ComboBox>("CameraFolders").SelectedItem = Camera;
@@ -317,7 +306,7 @@ public sealed class MainWindowTests : IDisposable
         AddThreeVisits();
         await OpenAsync(Camera);
 
-        _window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.Control);
+        Window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.Control);
         await SettleAsync();
 
         Assert.Equal("1 of 3", Text("PhotoPosition"));
@@ -327,7 +316,7 @@ public sealed class MainWindowTests : IDisposable
     public async Task The_window_shows_the_progress_while_it_reads_the_photos()
     {
         AddThreeVisits();
-        _root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
+        Root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
         await StartAsync();
         List<string?> messages = [];
         Find<TextBlock>("Message").PropertyChanged += (_, _) => messages.Add(Text("Message"));
@@ -347,7 +336,7 @@ public sealed class MainWindowTests : IDisposable
     public async Task A_folder_that_the_user_may_not_open_shows_a_message()
     {
         AddThreeVisits();
-        _root.SetClosed($"{Camera}/2026-06-21", true);
+        Root.SetClosed($"{Camera}/2026-06-21", true);
         await StartAsync();
 
         Find<ComboBox>("CameraFolders").SelectedItem = Camera;
@@ -361,83 +350,21 @@ public sealed class MainWindowTests : IDisposable
         AddThreeVisits();
         await OpenAsync(Camera);
 
-        Assert.InRange(Find<Panel>("PhotoArea").Bounds.Width / _window.Bounds.Width, 0.6, 1);
+        Assert.InRange(Find<Panel>("PhotoArea").Bounds.Width / Window.Bounds.Width, 0.6, 1);
     }
 
     [AvaloniaFact]
     public async Task The_photo_files_do_not_change()
     {
         AddThreeVisits();
-        _root.Add($"{Camera}/2026-06-28/b.jpg", "This is not a photo."u8.ToArray());
-        SortedDictionary<string, string> before = _root.Fingerprints();
+        Root.Add($"{Camera}/2026-06-28/b.jpg", "This is not a photo."u8.ToArray());
+        SortedDictionary<string, string> before = Root.Fingerprints();
 
         await OpenAsync(Camera);
         await PressAsync(PhysicalKey.ArrowRight, "2 of 4");
         await PressAsync(PhysicalKey.ArrowRight, "3 of 4");
         await PressAsync(PhysicalKey.ArrowRight, "4 of 4");
 
-        Assert.Equal(before, _root.Fingerprints());
-    }
-
-    private void AddThreeVisits()
-    {
-        _root.AddPhoto($"{Camera}/2026-06-28/IMG_0001.JPG", "2026:06:28 08:00:00");
-        _root.AddPhoto($"{Camera}/2026-06-14/IMG_0001.JPG", "2026:06:14 08:00:00");
-        _root.AddPhoto($"{Camera}/2026-06-21/IMG_0001.JPG", "2026:06:21 08:00:00");
-    }
-
-    private async Task StartAsync()
-    {
-        _window.Show();
-        await _window.OpenPhotoRootAsync(_root.Folder);
-    }
-
-    private async Task OpenAsync(string camera)
-    {
-        await StartAsync();
-        Find<ComboBox>("CameraFolders").SelectedItem = camera;
-        await WaitForAsync(() => Text("CameraFolder") == camera);
-    }
-
-    private T Find<T>(string name)
-        where T : Control =>
-        _window.FindControl<T>(name) ?? throw new InvalidOperationException($"The window has no {name}.");
-
-    private string? Text(string name) => Find<TextBlock>(name).Text;
-
-    private void Press(PhysicalKey key)
-    {
-        _window.KeyPressQwerty(key, RawInputModifiers.None);
-        _window.KeyReleaseQwerty(key, RawInputModifiers.None);
-    }
-
-    private async Task PressAsync(PhysicalKey key, string position)
-    {
-        Press(key);
-        await WaitForAsync(() => Text("PhotoPosition") == position);
-    }
-
-    private void Click(string button)
-    {
-        // A button that has just become visible has no position before the next layout of the window.
-        _window.UpdateLayout();
-        Button target = Find<Button>(button);
-        Point middle = target.TranslatePoint(
-            new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), _window)!.Value;
-        _window.MouseDown(middle, MouseButton.Left);
-        _window.MouseUp(middle, MouseButton.Left);
-    }
-
-    /// <summary>Gives a wrong second action the time to show itself.</summary>
-    private static Task SettleAsync() => Task.Delay(150, TestContext.Current.CancellationToken);
-
-    private static async Task WaitForAsync(Func<bool> condition)
-    {
-        long start = Stopwatch.GetTimestamp();
-        while (!condition())
-        {
-            Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "The window did not change in time.");
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
+        Assert.Equal(before, Root.Fingerprints());
     }
 }

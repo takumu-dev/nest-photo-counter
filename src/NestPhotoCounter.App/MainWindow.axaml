@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:NestPhotoCounter.App"
+        xmlns:core="using:NestPhotoCounter.Core"
         x:Class="NestPhotoCounter.App.MainWindow"
         x:DataType="app:MainViewModel"
         Width="1366" Height="768" MinWidth="1024" MinHeight="600"
@@ -8,11 +9,11 @@
   <Window.Styles>
     <Style Selector=":is(TextBlock).label">
       <Setter Property="Foreground" Value="#B8B8B8" />
-      <Setter Property="Margin" Value="0,16,0,2" />
+      <Setter Property="Margin" Value="0,0,12,3" />
     </Style>
-    <Style Selector=":is(TextBlock).value">
-      <Setter Property="FontSize" Value="18" />
-      <Setter Property="TextWrapping" Value="Wrap" />
+    <Style Selector=":is(TextBlock).head">
+      <Setter Property="Foreground" Value="#B8B8B8" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.message">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -21,10 +22,42 @@
     <Style Selector="Border.message.onPicture">
       <Setter Property="VerticalAlignment" Value="Bottom" />
     </Style>
+    <Style Selector="Border.line">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="4,0,0,0" />
+      <Setter Property="Padding" Value="6,3,0,3" />
+    </Style>
+    <!-- The bar at the side also shows the selected line to a person who cannot see the color. -->
+    <Style Selector="Border.line.selected">
+      <Setter Property="Background" Value="#24415C" />
+      <Setter Property="BorderBrush" Value="#7CC4FF" />
+    </Style>
+    <!-- A number box has the design of a text box, so a selector for its own type finds nothing. -->
+    <Style Selector="TextBox.number">
+      <Setter Property="Width" Value="60" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Margin" Value="4,0" />
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="PlaceholderText" Value="{x:Static app:Texts.EmptyBox}" />
+    </Style>
+    <Style Selector="Button.count">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.saveState">
+      <Setter Property="Foreground" Value="#8FD694" />
+    </Style>
+    <Style Selector="TextBlock.saveState.error">
+      <Setter Property="Foreground" Value="#FF9A8A" />
+    </Style>
   </Window.Styles>
   <DockPanel>
     <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="12">
-      <Button Name="SelectPhotoRoot" Content="{x:Static app:Texts.SelectPhotoRoot}" Click="OnSelectPhotoRoot" />
+      <Button Name="SelectPhotoRoot" Content="{x:Static app:Texts.SelectPhotoRoot}" Click="OnSelectPhotoRoot"
+              IsEnabled="{Binding IsReady}" />
       <TextBlock Grid.Column="1" Text="{Binding PhotoRoot}" Margin="12,0" VerticalAlignment="Center"
                  TextTrimming="PrefixCharacterEllipsis" />
       <ComboBox Name="CameraFolders" Grid.Column="2" MinWidth="260"
@@ -33,35 +66,111 @@
                 IsEnabled="{Binding CameraFolders.Count}"
                 ItemsSource="{Binding CameraFolders}" SelectionChanged="OnCameraFolderSelected" />
     </Grid>
-    <DockPanel DockPanel.Dock="Right" Width="300" Margin="16,0">
-      <TextBlock DockPanel.Dock="Bottom" Text="{x:Static app:Texts.Keys}" Foreground="#B8B8B8" Margin="0,12"
-                 TextWrapping="Wrap" />
+    <DockPanel DockPanel.Dock="Right" Width="400" Margin="16,0">
+      <TextBlock DockPanel.Dock="Bottom" Text="{x:Static app:Texts.Keys}" Foreground="#B8B8B8" Margin="0,8"
+                 FontSize="13" TextWrapping="Wrap" />
       <UniformGrid DockPanel.Dock="Bottom" Columns="2" ColumnSpacing="8" IsVisible="{Binding HasPhotos}">
         <Button Name="Previous" Content="{x:Static app:Texts.Previous}" HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Center" Click="OnPrevious" />
         <Button Name="Next" Content="{x:Static app:Texts.Next}" HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Center" Click="OnNext" />
       </UniformGrid>
-      <ScrollViewer>
-        <StackPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+            IsVisible="{Binding HasPhotos}">
+        <TextBlock Classes="label" Text="{x:Static app:Texts.CameraFolder}" />
+        <SelectableTextBlock Name="CameraFolder" Grid.Column="1" Text="{Binding Photo.CameraFolder}"
+                             TextWrapping="Wrap" />
+        <TextBlock Grid.Row="1" Classes="label" Text="{x:Static app:Texts.VisitFolder}" />
+        <SelectableTextBlock Name="VisitFolder" Grid.Row="1" Grid.Column="1" Text="{Binding Photo.VisitFolder}"
+                             TextWrapping="Wrap" />
+        <TextBlock Grid.Row="2" Classes="label" Text="{x:Static app:Texts.FileName}" />
+        <SelectableTextBlock Name="FileName" Grid.Row="2" Grid.Column="1" Text="{Binding Photo.Path}"
+                             TextWrapping="Wrap" />
+        <TextBlock Grid.Row="3" Classes="label" Text="{x:Static app:Texts.CameraTime}" />
+        <SelectableTextBlock Name="CameraTime" Grid.Row="3" Grid.Column="1" Text="{Binding CameraTime}" />
+        <TextBlock Grid.Row="4" Classes="label" Text="{x:Static app:Texts.Photo}" />
+        <SelectableTextBlock Name="PhotoPosition" Grid.Row="4" Grid.Column="1" Text="{Binding Position}" />
+        <TextBlock Grid.Row="5" Classes="label" Text="{x:Static app:Texts.Observer}" />
+        <TextBlock Name="Observer" Grid.Row="5" Grid.Column="1" Text="{Binding Count.Observer}" FontWeight="Bold"
+                   TextWrapping="Wrap" />
+      </Grid>
+      <StackPanel DockPanel.Dock="Bottom" IsVisible="{Binding HasPhotos}" Spacing="6" Margin="0,6">
+        <TextBlock Name="SaveState" Classes="saveState" Classes.error="{Binding Count.HasSaveError}"
+                   Text="{Binding Count.SaveText}" MinHeight="20" FontWeight="Bold" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite" />
+        <UniformGrid Columns="3" ColumnSpacing="6" RowSpacing="4" IsEnabled="{Binding Count.CanCount}">
+          <Button Name="AddAdult" Classes="count" Content="{x:Static app:Texts.AddAdult}" Click="OnAddOne"
+                  Tag="{x:Static core:CountBox.Adults}" />
+          <Button Name="AddChick" Classes="count" Content="{x:Static app:Texts.AddChick}" Click="OnAddOne"
+                  Tag="{x:Static core:CountBox.Chicks}" />
+          <Button Name="AddEgg" Classes="count" Content="{x:Static app:Texts.AddEgg}" Click="OnAddOne"
+                  Tag="{x:Static core:CountBox.Eggs}" />
+          <Button Name="RemoveAdult" Classes="count" Content="{x:Static app:Texts.RemoveAdult}" Click="OnRemoveOne"
+                  Tag="{x:Static core:CountBox.Adults}" />
+          <Button Name="RemoveChick" Classes="count" Content="{x:Static app:Texts.RemoveChick}" Click="OnRemoveOne"
+                  Tag="{x:Static core:CountBox.Chicks}" />
+          <Button Name="RemoveEgg" Classes="count" Content="{x:Static app:Texts.RemoveEgg}" Click="OnRemoveOne"
+                  Tag="{x:Static core:CountBox.Eggs}" />
+        </UniformGrid>
+        <Button Name="RemoveLine" Classes="count" Content="{x:Static app:Texts.RemoveLine}" Click="OnRemoveLine"
+                IsEnabled="{Binding Count.CanCount}" />
+      </StackPanel>
+      <ItemsControl Name="SpeciesKeys" DockPanel.Dock="Top" ItemsSource="{Binding Count.Species}" Margin="0,8,0,0"
+                    IsVisible="{Binding HasPhotos}" IsEnabled="{Binding Count.CanCount}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel ItemSpacing="6" LineSpacing="4" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="core:Species">
+            <Button Classes="count" Click="OnSpecies">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding Key}" FontWeight="Bold" Foreground="#7CC4FF" />
+                <TextBlock Text="{Binding Name}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,68,68,68" Margin="0,10,14,2" IsVisible="{Binding HasPhotos}">
+        <TextBlock Foreground="#B8B8B8" Text="{x:Static app:Texts.Species}" />
+        <TextBlock Grid.Column="1" Classes="head" Text="{x:Static app:Texts.Adults}" />
+        <TextBlock Grid.Column="2" Classes="head" Text="{x:Static app:Texts.Chicks}" />
+        <TextBlock Grid.Column="3" Classes="head" Text="{x:Static app:Texts.Eggs}" />
+      </Grid>
+      <ScrollViewer Name="LinesArea">
+        <!-- The space at the right is for the scroll bar. -->
+        <StackPanel Margin="0,0,14,0">
           <StackPanel IsVisible="{Binding HasPhotos}">
-            <TextBlock Classes="label" Text="{x:Static app:Texts.CameraFolder}" />
-            <SelectableTextBlock Name="CameraFolder" Classes="value" Text="{Binding Photo.CameraFolder}" />
-            <TextBlock Classes="label" Text="{x:Static app:Texts.VisitFolder}" />
-            <SelectableTextBlock Name="VisitFolder" Classes="value" Text="{Binding Photo.VisitFolder}" />
-            <TextBlock Classes="label" Text="{x:Static app:Texts.FileName}" />
-            <SelectableTextBlock Name="FileName" Classes="value" Text="{Binding Photo.Path}" />
-            <TextBlock Classes="label" Text="{x:Static app:Texts.CameraTime}" />
-            <SelectableTextBlock Name="CameraTime" Classes="value" Text="{Binding CameraTime}" />
-            <TextBlock Classes="label" Text="{x:Static app:Texts.Photo}" />
-            <SelectableTextBlock Name="PhotoPosition" Classes="value" Text="{Binding Position}" />
+            <TextBlock Name="NoLines" Text="{x:Static app:Texts.NoLines}" IsVisible="{Binding Count.HasNoLines}"
+                       Margin="0,6" />
+            <ItemsControl Name="Lines" ItemsSource="{Binding Count.Lines}" IsEnabled="{Binding Count.CanCount}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="app:LineViewModel">
+                  <Border Classes="line" Classes.selected="{Binding IsSelected}">
+                    <Grid ColumnDefinitions="*,68,68,68">
+                      <TextBlock Text="{Binding Species.Name}" VerticalAlignment="Center" FontSize="16"
+                                 TextWrapping="Wrap" />
+                      <app:NumberBox Grid.Column="1" Classes="number" Text="{Binding Adults.Text}"
+                                     AutomationProperties.Name="{Binding Adults.Name}" />
+                      <app:NumberBox Grid.Column="2" Classes="number" Text="{Binding Chicks.Text}"
+                                     AutomationProperties.Name="{Binding Chicks.Name}" />
+                      <app:NumberBox Grid.Column="3" Classes="number" Text="{Binding Eggs.Text}"
+                                     AutomationProperties.Name="{Binding Eggs.Name}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
-          <TextBlock Name="Notice" Text="{Binding Notice}" Foreground="#FFCF70" Margin="0,24,0,0"
+          <TextBlock Name="Notice" Text="{Binding Notice}" Foreground="#FFCF70" Margin="0,16,0,0"
                      TextWrapping="Wrap" />
         </StackPanel>
       </ScrollViewer>
     </DockPanel>
-    <Panel Name="PhotoArea" Background="#141414">
+    <!-- It has the focus while the keys count and change the photo. -->
+    <Panel Name="PhotoArea" Background="#141414" Focusable="True">
       <Image Name="Picture" Source="{Binding Picture}" Stretch="Uniform"
              RenderOptions.BitmapInterpolationMode="HighQuality"
              AutomationProperties.Name="{x:Static app:Texts.Photo}" />

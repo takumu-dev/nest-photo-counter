@@ -9,9 +9,15 @@ public sealed class CameraFolderTests : IDisposable
 {
     private const string Camera = "CAM01_SiteA";
     private readonly PhotoRoot _root = new();
-    private readonly AppService _service = new();
+    private readonly AppService _service;
 
-    public void Dispose() => _root.Dispose();
+    public CameraFolderTests() => _service = new AppService(_root.DataFolder);
+
+    public void Dispose()
+    {
+        _service.Dispose();
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task The_camera_folders_are_the_visible_folders_below_the_photo_root()

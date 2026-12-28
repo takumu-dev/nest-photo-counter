@@ -1,0 +1,285 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+
+namespace NestPhotoCounter.Core;
+
+/// <summary>Saves and reads the counts. It is the only part that uses the database.</summary>
+internal sealed class CountStore : IDisposable
+{
+    private const int DatabaseIsBusy = 5;
+
+    // The other type is the check count.
+    private const string FirstCount = "first";
+
+    private readonly Lock _oneAtATime = new();
+    private readonly TimeProvider _clock;
+    private readonly IReadOnlyList<string> _migrations;
+    private readonly SqliteConnection _connection;
+
+    public CountStore(string folder, TimeProvider clock, IReadOnlyList<string> migrations)
+    {
+        Folder = folder;
+        _clock = clock;
+        _migrations = migrations;
+        DatabaseFile = Path.Combine(folder, $"{SampleSeason.DatabaseName}.sqlite");
+        CopyFolder = Path.Combine(folder, "copies");
+        // The timeout is the time in seconds that a second start waits. An app that closes at this
+        // moment thus does not cause a message.
+        _connection = Connect(DatabaseFile, timeout: 1);
+    }
+
+    public string Folder { get; }
+
+    public string DatabaseFile { get; }
+
+    /// <summary>The folder with the copies from before each migration.</summary>
+    public string CopyFolder { get; }
+
+    /// <summary>The open database. Only the tests use it.</summary>
+    internal SqliteConnection Connection => _connection;
+
+    public DatabaseState Open()
+    {
+        lock (_oneAtATime)
+        {
+            DatabaseState? state = null;
+            try
+            {
+                state = WithDiskErrors(OpenDatabase);
+                return state.Value;
+            }
+            finally
+            {
+                if (state != DatabaseState.Ready)
+                {
+                    // Another copy of the app, or a person who repairs the file, can then use it.
+                    _connection.Close();
+                }
+            }
+        }
+    }
+
+    public PhotoCount Read(Photo photo, Observer observer, IReadOnlyList<Species> species)
+    {
+        lock (_oneAtATime)
+        {
+            return WithDiskErrors(() => ReadLines(photo, observer, species));
+        }
+    }
+
+    public void Save(Photo photo, Observer observer, PhotoCount count)
+    {
+        lock (_oneAtATime)
+        {
+            WithDiskErrors(() => SaveLines(photo, observer, count));
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_oneAtATime)
+        {
+            _connection.Dispose();
+        }
+    }
+
+    private static SqliteConnection Connect(string file, int timeout) =>
+        new(new SqliteConnectionStringBuilder
+        {
+            DataSource = file,
+            DefaultTimeout = timeout,
+            ForeignKeys = true,
+            // A pool would keep the file open after the end.
+            Pooling = false,
+        }.ToString());
+
+    // The screens know only the errors of a disk. They have no part of the database library.
+    private static T WithDiskErrors<T>(Func<T> action)
+    {
+        try
+        {
+            return action();
+        }
+        catch (SqliteException error)
+        {
+            throw new IOException(error.Message, error);
+        }
+    }
+
+    private static byte[] Bytes(Guid id) => id.ToByteArray(bigEndian: true);
+
+    private DatabaseState OpenDatabase()
+    {
+        Directory.CreateDirectory(Folder);
+        _connection.Open();
+        try
+        {
+            // This connection locks the file until it closes, also after a crash of the app.
+            Execute("PRAGMA locking_mode = EXCLUSIVE");
+            long step = (long)Ask("PRAGMA user_version")!;
+            if (step > _migrations.Count)
+            {
+                return DatabaseState.Newer;
+            }
+
+            // Both together keep each complete transaction after a power failure.
+            if (Ask("PRAGMA journal_mode = WAL") is not "wal")
+            {
+                return DatabaseState.NoSafeMode;
+            }
+
+            Execute("PRAGMA synchronous = FULL");
+            if (step < _migrations.Count)
+            {
+                Migrate((int)step);
+            }
+
+            return DatabaseState.Ready;
+        }
+        catch (SqliteException error) when (error.SqliteErrorCode == DatabaseIsBusy)
+        {
+            return DatabaseState.InUse;
+        }
+    }
+
+    private void Migrate(int step)
+    {
+        if (step > 0)
+        {
+            Copy(step);
+        }
+
+        using SqliteTransaction transaction = _connection.BeginTransaction();
+        foreach (string migration in _migrations.Skip(step))
+        {
+            Execute(migration);
+        }
+
+        Execute(string.Create(CultureInfo.InvariantCulture, $"PRAGMA user_version = {_migrations.Count}"));
+        transaction.Commit();
+    }
+
+    private void Copy(int step)
+    {
+        Directory.CreateDirectory(CopyFolder);
+        string name = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{SampleSeason.DatabaseName}_step-{step}_{_clock.GetUtcNow():yyyy-MM-dd_HH-mm-ss}.sqlite");
+        // After a power failure, a copy that is not complete does not look like a good one.
+        string incomplete = Path.Combine(CopyFolder, $"{name}.incomplete");
+        File.Delete(incomplete);
+        using (SqliteConnection copy = Connect(incomplete, timeout: 1))
+        {
+            copy.Open();
+            _connection.BackupDatabase(copy);
+        }
+
+        File.Move(incomplete, Path.Combine(CopyFolder, name), overwrite: true);
+    }
+
+    private PhotoCount ReadLines(Photo photo, Observer observer, IReadOnlyList<Species> species)
+    {
+        using SqliteCommand command = Command(
+            """
+            SELECT species_id, adults, chicks, eggs
+            FROM species_line
+            JOIN result ON result.id = result_id
+            JOIN photo ON photo.id = photo_id
+            WHERE camera_folder = $camera AND visit_folder = $visit AND path = $path
+              AND observer_id = $observer AND count_type = $type
+            ORDER BY position
+            """,
+            ("$camera", photo.CameraFolder),
+            ("$visit", photo.VisitFolder),
+            ("$path", photo.Path),
+            ("$observer", Bytes(observer.Id)),
+            ("$type", FirstCount));
+        using SqliteDataReader reader = command.ExecuteReader();
+        List<SpeciesLine> lines = [];
+        while (reader.Read())
+        {
+            Guid id = new(reader.GetFieldValue<byte[]>(0), bigEndian: true);
+            // Without this line, the next save would remove it from the database.
+            Species known = species.FirstOrDefault(one => one.Id == id)
+                ?? throw new IOException($"A saved count has a species that is not in the list: {id}");
+            lines.Add(new SpeciesLine(known, Number(1), Number(2), Number(3)));
+        }
+
+        return lines.Count == 0 ? PhotoCount.Empty : new PhotoCount(lines);
+
+        int? Number(int column) => reader.IsDBNull(column) ? null : reader.GetInt32(column);
+    }
+
+    private bool SaveLines(Photo photo, Observer observer, PhotoCount count)
+    {
+        // Without "Commit", the end of the block takes all changes back.
+        using SqliteTransaction transaction = _connection.BeginTransaction();
+        // The update changes nothing, but without it a photo that is already there gives no id.
+        object savedPhoto = Ask(
+            """
+            INSERT INTO photo (camera_folder, visit_folder, path) VALUES ($camera, $visit, $path)
+            ON CONFLICT (camera_folder, visit_folder, path) DO UPDATE SET path = excluded.path
+            RETURNING id
+            """,
+            ("$camera", photo.CameraFolder),
+            ("$visit", photo.VisitFolder),
+            ("$path", photo.Path))!;
+        object result = Ask(
+            """
+            INSERT INTO result (photo_id, observer_id, count_type, changed_at)
+            VALUES ($photo, $observer, $type, $time)
+            ON CONFLICT (photo_id, observer_id, count_type) DO UPDATE SET changed_at = excluded.changed_at
+            RETURNING id
+            """,
+            ("$photo", savedPhoto),
+            ("$observer", Bytes(observer.Id)),
+            ("$type", FirstCount),
+            ("$time", _clock.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)))!;
+        Execute("DELETE FROM species_line WHERE result_id = $result", ("$result", result));
+        foreach ((int position, SpeciesLine line) in count.Lines.Index())
+        {
+            Execute(
+                """
+                INSERT INTO species_line (result_id, species_id, position, adults, chicks, eggs)
+                VALUES ($result, $species, $position, $adults, $chicks, $eggs)
+                """,
+                ("$result", result),
+                ("$species", Bytes(line.Species.Id)),
+                ("$position", position),
+                ("$adults", line.Adults),
+                ("$chicks", line.Chicks),
+                ("$eggs", line.Eggs));
+        }
+
+        transaction.Commit();
+        return true;
+    }
+
+    private void Execute(string sql, params ReadOnlySpan<(string Name, object? Value)> values)
+    {
+        using SqliteCommand command = Command(sql, values);
+        command.ExecuteNonQuery();
+    }
+
+    private object? Ask(string sql, params ReadOnlySpan<(string Name, object? Value)> values)
+    {
+        using SqliteCommand command = Command(sql, values);
+        return command.ExecuteScalar();
+    }
+
+    [SuppressMessage(
+        "Security", "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "Each text is a constant of this class or of the migrations. Values are parameters.")]
+    private SqliteCommand Command(string sql, params ReadOnlySpan<(string Name, object? Value)> values)
+    {
+        SqliteCommand command = _connection.CreateCommand();
+        command.CommandText = sql;
+        foreach ((string name, object? value) in values)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        return command;
+    }
+}
