@@ -19,6 +19,9 @@ internal sealed class PhotoRoot : IDisposable
 
     public string Folder { get; }
 
+    /// <summary>A folder for the database. It does not exist before the app makes it.</summary>
+    public string DataFolder => Path.Combine(_parent.FullName, "data æå");
+
     /// <summary>Adds a photo. The time has the form of the EXIF standard.</summary>
     public string AddPhoto(string path, string? time = null) => Add(path, SamplePhoto.Make(path, time));
 

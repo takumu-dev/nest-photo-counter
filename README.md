@@ -3,8 +3,8 @@
 A desktop app to count birds in the photos of nest cameras. It runs on Windows 11 and
 Ubuntu 24.04, needs no network, and never changes a photo.
 
-There is no release yet. The app can show the photos of a camera in the order of their time. The
-counting comes next. The [specification](docs/specs/photo-counter-v1.md) describes the full app.
+There is no release yet. The app can show the photos of a camera in the order of their time, and
+count the birds of a photo with the keyboard. The species and the observer are samples. The [specification](docs/specs/photo-counter-v1.md) describes the full app.
 
 ## Use the app
 
@@ -19,6 +19,27 @@ counting comes next. The [specification](docs/specs/photo-counter-v1.md) describ
 3. Select a camera folder. The app shows the photos of all visit folders, sorted by the time of the
    camera. A photo without a time comes last.
 4. Go to the next photo with the right arrow or the space bar, and back with the left arrow.
+
+### Count a photo
+
+| Key                         | Action                                                             |
+| --------------------------- | ------------------------------------------------------------------ |
+| Key of a species            | Select the species. The app adds its line if there is none         |
+| `A`, `C`, `E`               | One adult, chick or egg more in the selected line                  |
+| `Shift` with `A`, `C`, `E`  | One less, but never less than 0                                    |
+| `Tab`                       | Go to the next box to type a number. `Enter` goes back to the keys |
+| `Delete`                    | Remove the selected line                                           |
+
+An empty box means "not counted", and 0 means "looked, and saw none".
+
+The app saves each change immediately. When it shows "Saved", the change is on the disk, also if the
+power fails after that. The counts are in the user data folder of the computer, and not in the folder
+of the app. A new version of the app thus finds them again:
+
+- **Windows:** `%LOCALAPPDATA%\nest-photo-counter`
+- **Ubuntu:** `~/.local/share/nest-photo-counter`
+
+### Folders
 
 The app needs this structure of the folders. The names can be different:
 

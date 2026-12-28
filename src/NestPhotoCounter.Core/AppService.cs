@@ -5,10 +5,57 @@ namespace NestPhotoCounter.Core;
 /// <summary>All actions of the screens. The screens use no other part of the app.</summary>
 [SuppressMessage(
     "Performance", "CA1822:Mark members as static", Justification = "The screens get one service object.")]
-public sealed class AppService
+public sealed class AppService : IDisposable
 {
     // Reading the start of several files at the same time is faster on a USB stick.
     private const int FilesAtTheSameTime = 4;
+
+    private readonly CountStore _store;
+
+    /// <summary>Makes the service. It does not open the database.</summary>
+    /// <param name="dataFolder">The folder of the database.</param>
+    public AppService(string dataFolder)
+        : this(dataFolder, TimeProvider.System, Migrations.All)
+    {
+    }
+
+    internal AppService(string dataFolder, TimeProvider clock, IReadOnlyList<string> migrations) =>
+        _store = new CountStore(dataFolder, clock, migrations);
+
+    /// <summary>
+    /// The folder of this app in the user data folder. A new version of the app thus finds the counts
+    /// again.
+    /// </summary>
+    public static string DefaultDataFolder { get; } = Path.Combine(
+        // Without the option, Linux gives an empty text if the folder does not exist yet.
+        Environment.GetFolderPath(
+            Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        "nest-photo-counter");
+
+    /// <summary>The folder of the database.</summary>
+    public string DataFolder => _store.Folder;
+
+    public Observer Observer { get; } = SampleSeason.Observer;
+
+    public IReadOnlyList<Species> Species { get; } = SampleSeason.Species;
+
+    internal CountStore Store => _store;
+
+    /// <summary>Opens the database, and makes it if there is none. Call this one time.</summary>
+    /// <exception cref="IOException">The app cannot use the database.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not use the folder.</exception>
+    public Task<DatabaseState> OpenDatabaseAsync() => Task.Run(_store.Open);
+
+    /// <summary>Gives the count of the observer for a photo.</summary>
+    /// <exception cref="IOException">The app cannot read the database.</exception>
+    public Task<PhotoCount> ReadCountAsync(Photo photo) => Task.Run(() => _store.Read(photo, Observer, Species));
+
+    /// <summary>Saves the count of the observer for a photo. It is on the disk when the task is complete.</summary>
+    /// <exception cref="IOException">The app cannot save, for example because the disk is full.</exception>
+    public Task SaveCountAsync(Photo photo, PhotoCount count) =>
+        Task.Run(() => _store.Save(photo, Observer, count));
+
+    public void Dispose() => _store.Dispose();
 
     /// <summary>Gives the names of the camera folders in a photo root.</summary>
     public Task<IReadOnlyList<string>> FindCameraFoldersAsync(string photoRoot, CancellationToken cancel = default) =>

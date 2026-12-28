@@ -17,13 +17,25 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private CancellationTokenSource _work = new();
     private CameraFolder? _folder;
     private int _index;
-    private bool _busy;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>The species lines of the visible photo.</summary>
+    public CountViewModel Count { get; } = new(service);
+
+    /// <summary>True when the app can save counts. Without this, the user cannot open photos.</summary>
+    public bool IsReady { get; private set; }
 
     public string? PhotoRoot { get; private set; }
 
     public IReadOnlyList<string> CameraFolders { get; private set; } = [];
+
+    /// <summary>True until the next photo is visible. A key then has no effect.</summary>
+    public bool IsBusy
+    {
+        get => Count.IsLocked;
+        private set => Count.IsLocked = value;
+    }
 
     public bool HasPhotos => Photo is not null;
 
@@ -37,12 +49,41 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     public string? Notice { get; private set; }
 
-    public string? Message { get; private set; } = Texts.Start;
+    public string? Message { get; private set; } = Texts.OpeningDatabase;
 
     public Bitmap? Picture { get; private set; }
 
+    /// <summary>Opens the saved counts. Call this one time, before all other actions.</summary>
+    public async Task StartAsync()
+    {
+        string message;
+        try
+        {
+            DatabaseState state = await service.OpenDatabaseAsync();
+            IsReady = state == DatabaseState.Ready;
+            message = state switch
+            {
+                DatabaseState.InUse => Texts.InUse,
+                DatabaseState.Newer => Texts.NewerDatabase,
+                _ => Texts.Start,
+            };
+        }
+        catch (Exception error) when (IsExpected(error))
+        {
+            message = Texts.CannotOpenDatabase(service.DataFolder, error.Message);
+        }
+
+        Show(null, message);
+    }
+
+    /// <summary>Opens a photo root, if the app can save counts and the last change is saved.</summary>
     public async Task OpenPhotoRootAsync(string path)
     {
+        if (!IsReady || !await LeavePhotoAsync())
+        {
+            return;
+        }
+
         CancellationToken stop = StartWork();
         PhotoRoot = path;
         CameraFolders = [];
@@ -65,6 +106,11 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     /// <summary>Opens a camera folder. It gives false if the user must try again.</summary>
     public async Task<bool> OpenCameraFolderAsync(string name)
     {
+        if (!await LeavePhotoAsync())
+        {
+            return false;
+        }
+
         CancellationToken stop = StartWork();
         Show(null, message: null);
         Progress<int> progress = new(count =>
@@ -105,13 +151,16 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     public async Task MoveAsync(int step)
     {
         int index = _index + step;
-        if (_busy || Photo is null || index < 0 || index >= _folder!.Photos.Count)
+        if (IsBusy || Photo is null || index < 0 || index >= _folder!.Photos.Count)
         {
             return;
         }
 
-        _busy = true;
-        await ShowPhotoAsync(index, _work.Token);
+        CancellationToken stop = _work.Token;
+        if (await LeavePhotoAsync() && !stop.IsCancellationRequested)
+        {
+            await ShowPhotoAsync(index, stop);
+        }
     }
 
     public void Dispose()
@@ -119,17 +168,31 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         _work.Cancel();
         _work.Dispose();
         Picture?.Dispose();
+        service.Dispose();
     }
 
     private static bool IsExpected(Exception error) =>
         error is IOException or UnauthorizedAccessException or OperationCanceledException;
+
+    // The photo with a change that is not saved stays on the screen.
+    private async Task<bool> LeavePhotoAsync()
+    {
+        IsBusy = true;
+        bool isSaved = await Count.FinishSavingAsync();
+        if (!isSaved)
+        {
+            IsBusy = false;
+        }
+
+        return isSaved;
+    }
 
     private CancellationToken StartWork()
     {
         _work.Cancel();
         _work.Dispose();
         _work = new CancellationTokenSource();
-        _busy = true;
+        IsBusy = true;
         _folder = null;
         Notice = null;
         return _work.Token;
@@ -140,6 +203,18 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private async Task ShowPhotoAsync(int index, CancellationToken stop)
     {
         Photo photo = _folder!.Photos[index];
+        PhotoCount count;
+        try
+        {
+            count = await service.ReadCountAsync(photo);
+        }
+        catch (Exception error) when (IsExpected(error))
+        {
+            // Without the saved count, a new count could replace it.
+            Show(null, Texts.CannotReadCounts(error.Message));
+            return;
+        }
+
         Bitmap? picture = null;
         string? message = null;
         try
@@ -159,8 +234,8 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
 
         _index = index;
-        _busy = false;
-        Show(photo, message, picture);
+        Show(photo, message, picture, count);
+        IsBusy = false;
     }
 
     private static string? NoticeOf(CameraFolder folder)
@@ -217,12 +292,13 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
     }
 
-    private void Show(Photo? photo, string? message, Bitmap? picture = null)
+    private void Show(Photo? photo, string? message, Bitmap? picture = null, PhotoCount? count = null)
     {
         Bitmap? old = Picture;
         Photo = photo;
         Message = message;
         Picture = picture;
+        Count.Show(photo, count ?? PhotoCount.Empty, canCount: picture is not null);
         // An empty name tells the window to read all properties again.
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
         old?.Dispose();

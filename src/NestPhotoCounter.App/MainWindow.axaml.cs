@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using NestPhotoCounter.Core;
 
 namespace NestPhotoCounter.App;
@@ -12,20 +13,48 @@ namespace NestPhotoCounter.App;
     Justification = "A window has no Dispose. It releases the model when it closes.")]
 internal sealed partial class MainWindow : Window
 {
-    private readonly MainViewModel _model = new(new AppService());
+    private readonly MainViewModel _model;
 
-    public MainWindow()
+    public MainWindow(AppService service)
     {
+        _model = new MainViewModel(service);
         InitializeComponent();
         DataContext = _model;
         string? version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         Title = $"{Texts.AppName} {version}";
         // The window gets each key before the control that has the focus. Without this, Space also
         // presses a button.
-        AddHandler(KeyDownEvent, OnPhotoKey, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
+        // A line is selected when the user clicks on it or goes to one of its boxes.
+        Lines.AddHandler(PointerPressedEvent, OnLineTouched, RoutingStrategies.Tunnel);
+        Lines.AddHandler(GotFocusEvent, OnLineTouched, RoutingStrategies.Bubble);
     }
 
-    public Task OpenPhotoRootAsync(string path) => _model.OpenPhotoRootAsync(path);
+    /// <summary>Is complete when the saved counts are open, or when the window shows why not.</summary>
+    public Task Started { get; private set; } = Task.CompletedTask;
+
+    public async Task OpenPhotoRootAsync(string path)
+    {
+        await Started;
+        await _model.OpenPhotoRootAsync(path);
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        Started = _model.StartAsync();
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && !_model.Count.CanClose)
+        {
+            e.Cancel = true;
+            FinishAndClose();
+        }
+    }
 
     protected override void OnClosed(EventArgs e)
     {
@@ -33,21 +62,126 @@ internal sealed partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    private async void OnPhotoKey(object? sender, KeyEventArgs e)
+    private static char? SpeciesKey(Key key) => key switch
     {
-        int step = e.Key switch
+        >= Key.A and <= Key.Z => (char)('A' + (key - Key.A)),
+        >= Key.D1 and <= Key.D9 => (char)('1' + (key - Key.D1)),
+        >= Key.NumPad1 and <= Key.NumPad9 => (char)('1' + (key - Key.NumPad1)),
+        _ => null,
+    };
+
+    // The keys belong to the photo, except in a number box and in the open list of camera folders.
+    private bool KeysArePhotoKeys() =>
+        _model.HasPhotos && !CameraFolders.IsDropDownOpen && FocusManager?.GetFocusedElement() is not NumberBox;
+
+    private void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_model.HasPhotos && _model.IsBusy && !CameraFolders.IsDropDownOpen)
         {
-            Key.Right or Key.Space => 1,
-            Key.Left => -1,
-            _ => 0,
+            // The new photo is not visible yet. A count would go to a photo that the user did not see.
+            e.Handled = true;
+        }
+        else if (KeysArePhotoKeys())
+        {
+            e.Handled = e.KeyModifiers switch
+            {
+                KeyModifiers.None => OnPhotoKey(e.Key),
+                KeyModifiers.Shift => OnShiftKey(e.Key),
+                _ => false,
+            };
+        }
+        else if (e.Key == Key.Enter && FocusManager?.GetFocusedElement() is NumberBox)
+        {
+            PhotoArea.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private bool OnPhotoKey(Key key)
+    {
+        switch (key)
+        {
+            case Key.Right or Key.Space:
+                Move(1);
+                return true;
+            case Key.Left:
+                Move(-1);
+                return true;
+            case Key.A:
+                _model.Count.AddOne(CountBox.Adults);
+                return true;
+            case Key.C:
+                _model.Count.AddOne(CountBox.Chicks);
+                return true;
+            case Key.E:
+                _model.Count.AddOne(CountBox.Eggs);
+                return true;
+            case Key.Delete:
+                _model.Count.RemoveLine();
+                return true;
+            case Key.Tab:
+                return FocusFirstBox();
+            default:
+                if (_model.Count.Species.FirstOrDefault(one => one.Key == SpeciesKey(key)) is { } species)
+                {
+                    _model.Count.SelectSpecies(species);
+                    return true;
+                }
+
+                return false;
+        }
+    }
+
+    private bool OnShiftKey(Key key)
+    {
+        CountBox? box = key switch
+        {
+            Key.A => CountBox.Adults,
+            Key.C => CountBox.Chicks,
+            Key.E => CountBox.Eggs,
+            _ => null,
         };
-        if (step == 0 || e.KeyModifiers != KeyModifiers.None || !_model.HasPhotos || CameraFolders.IsDropDownOpen)
+        if (box is { } one)
         {
-            return;
+            _model.Count.RemoveOne(one);
         }
 
-        e.Handled = true;
-        await _model.MoveAsync(step);
+        return box is not null;
+    }
+
+    // Without this, a letter also searches in the list of camera folders, and opens another one.
+    private void OnTextInput(object? sender, TextInputEventArgs e) =>
+        e.Handled = KeysArePhotoKeys() || (_model.HasPhotos && _model.IsBusy);
+
+    // The first box of the selected line, or of the first line. From there, Tab goes through all boxes.
+    private bool FocusFirstBox()
+    {
+        Control? line = Lines.GetRealizedContainers()
+            .OrderByDescending(container => container.DataContext is LineViewModel { IsSelected: true })
+            .FirstOrDefault();
+        return line?.GetVisualDescendants().OfType<NumberBox>().FirstOrDefault()?.Focus(NavigationMethod.Tab) == true;
+    }
+
+    private async void Move(int step) => await _model.MoveAsync(step);
+
+    private void OnLineTouched(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is Control { DataContext: LineViewModel line })
+        {
+            _model.Count.Select(line);
+        }
+    }
+
+    private async void FinishAndClose()
+    {
+        if (await _model.Count.FinishSavingAsync())
+        {
+            Close();
+        }
+        else
+        {
+            _model.Count.WarnBeforeClose();
+        }
     }
 
     private async void OnSelectPhotoRoot(object? sender, RoutedEventArgs e)
@@ -72,7 +206,33 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnPrevious(object? sender, RoutedEventArgs e) => await _model.MoveAsync(-1);
+    private void OnSpecies(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: Species species })
+        {
+            _model.Count.SelectSpecies(species);
+        }
+    }
 
-    private async void OnNext(object? sender, RoutedEventArgs e) => await _model.MoveAsync(1);
+    private void OnAddOne(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { Tag: CountBox box })
+        {
+            _model.Count.AddOne(box);
+        }
+    }
+
+    private void OnRemoveOne(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { Tag: CountBox box })
+        {
+            _model.Count.RemoveOne(box);
+        }
+    }
+
+    private void OnRemoveLine(object? sender, RoutedEventArgs e) => _model.Count.RemoveLine();
+
+    private void OnPrevious(object? sender, RoutedEventArgs e) => Move(-1);
+
+    private void OnNext(object? sender, RoutedEventArgs e) => Move(1);
 }
