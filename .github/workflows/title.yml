@@ -1,0 +1,22 @@
+name: Title
+
+# The title of a pull request becomes the subject of the squash commit. It can change without a new
+# commit, so this check has its own workflow.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: Pull request title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 'The title has the form "type(scope): summary"'
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          printf '%s\n' "$TITLE" | grep -E "^($types)(\([a-z0-9._/-]+\))?!?: [^ ]"
+        env:
+          TITLE: ${{ github.event.pull_request.title }}

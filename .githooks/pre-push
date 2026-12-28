@@ -1,11 +1,20 @@
 #!/bin/sh
-# Stops a push with a private word. On Windows, "python3" can be only a link to a shop page, so
-# this looks for a Python that starts.
+# Stops a push with a private word, or with a commit that does not pass all checks. On Windows,
+# "python3" can be only a link to a shop page, so this looks for a Python that starts.
 set -eu
-for python in python3 python; do
-  if "$python" -c '' 2>/dev/null; then
-    exec "$python" tools/private_words.py push "$1"
-  fi
+for python in python3 python none; do
+  if "$python" -c '' 2>/dev/null; then break; fi
 done
-echo "The checks before a push need Python 3.12 or newer." >&2
-exit 1
+if [ "$python" = none ]; then
+  echo "The checks before a push need Python 3.12 or newer." >&2
+  exit 1
+fi
+
+pushed=$(cat)
+[ -n "$pushed" ] || exit 0
+echo "$pushed" | "$python" tools/private_words.py push "$1"
+echo "$pushed" | while read -r _ commit _ _; do
+  # A deleted branch has a commit number of zeros.
+  case "$commit" in *[!0]*) ;; *) continue ;; esac
+  "$python" tools/check_commit.py "$commit" </dev/null
+done

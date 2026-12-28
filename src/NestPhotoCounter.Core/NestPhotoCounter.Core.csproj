@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="MetadataExtractor" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NestPhotoCounter.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Brings the picture library SkiaSharp in the version that the app uses. -->
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NestPhotoCounter.Tests" />
+  </ItemGroup>
+</Project>

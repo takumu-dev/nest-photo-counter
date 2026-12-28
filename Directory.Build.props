@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <!-- The one place of the version. -->
+    <Version>0.1.0</Version>
+    <Copyright>Copyright (c) 2026 takumu-dev. All rights reserved.</Copyright>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Dates and numbers have the same form on each computer, and Linux needs no ICU library. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Without this, the analysis does not find a "using" that nothing uses. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

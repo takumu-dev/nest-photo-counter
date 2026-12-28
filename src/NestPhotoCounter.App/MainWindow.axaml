@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:NestPhotoCounter.App"
+        x:Class="NestPhotoCounter.App.MainWindow"
+        x:DataType="app:MainViewModel"
+        Width="1366" Height="768" MinWidth="1024" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector=":is(TextBlock).label">
+      <Setter Property="Foreground" Value="#B8B8B8" />
+      <Setter Property="Margin" Value="0,16,0,2" />
+    </Style>
+    <Style Selector=":is(TextBlock).value">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.message">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- When a part of a photo is missing, it is the bottom. There the message hides nothing. -->
+    <Style Selector="Border.message.onPicture">
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+    </Style>
+  </Window.Styles>
+  <DockPanel>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="12">
+      <Button Name="SelectPhotoRoot" Content="{x:Static app:Texts.SelectPhotoRoot}" Click="OnSelectPhotoRoot" />
+      <TextBlock Grid.Column="1" Text="{Binding PhotoRoot}" Margin="12,0" VerticalAlignment="Center"
+                 TextTrimming="PrefixCharacterEllipsis" />
+      <ComboBox Name="CameraFolders" Grid.Column="2" MinWidth="260"
+                AutomationProperties.Name="{x:Static app:Texts.CameraFolder}"
+                PlaceholderText="{x:Static app:Texts.SelectCameraFolder}"
+                IsEnabled="{Binding CameraFolders.Count}"
+                ItemsSource="{Binding CameraFolders}" SelectionChanged="OnCameraFolderSelected" />
+    </Grid>
+    <DockPanel DockPanel.Dock="Right" Width="300" Margin="16,0">
+      <TextBlock DockPanel.Dock="Bottom" Text="{x:Static app:Texts.Keys}" Foreground="#B8B8B8" Margin="0,12"
+                 TextWrapping="Wrap" />
+      <UniformGrid DockPanel.Dock="Bottom" Columns="2" ColumnSpacing="8" IsVisible="{Binding HasPhotos}">
+        <Button Name="Previous" Content="{x:Static app:Texts.Previous}" HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center" Click="OnPrevious" />
+        <Button Name="Next" Content="{x:Static app:Texts.Next}" HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center" Click="OnNext" />
+      </UniformGrid>
+      <ScrollViewer>
+        <StackPanel>
+          <StackPanel IsVisible="{Binding HasPhotos}">
+            <TextBlock Classes="label" Text="{x:Static app:Texts.CameraFolder}" />
+            <SelectableTextBlock Name="CameraFolder" Classes="value" Text="{Binding Photo.CameraFolder}" />
+            <TextBlock Classes="label" Text="{x:Static app:Texts.VisitFolder}" />
+            <SelectableTextBlock Name="VisitFolder" Classes="value" Text="{Binding Photo.VisitFolder}" />
+            <TextBlock Classes="label" Text="{x:Static app:Texts.FileName}" />
+            <SelectableTextBlock Name="FileName" Classes="value" Text="{Binding Photo.Path}" />
+            <TextBlock Classes="label" Text="{x:Static app:Texts.CameraTime}" />
+            <SelectableTextBlock Name="CameraTime" Classes="value" Text="{Binding CameraTime}" />
+            <TextBlock Classes="label" Text="{x:Static app:Texts.Photo}" />
+            <SelectableTextBlock Name="PhotoPosition" Classes="value" Text="{Binding Position}" />
+          </StackPanel>
+          <TextBlock Name="Notice" Text="{Binding Notice}" Foreground="#FFCF70" Margin="0,24,0,0"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+    <Panel Name="PhotoArea" Background="#141414">
+      <Image Name="Picture" Source="{Binding Picture}" Stretch="Uniform"
+             RenderOptions.BitmapInterpolationMode="HighQuality"
+             AutomationProperties.Name="{x:Static app:Texts.Photo}" />
+      <Border Classes="message" Background="#D0141414" Padding="16" MaxWidth="600" HorizontalAlignment="Center"
+              Classes.onPicture="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
+              IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Name="Message" Text="{Binding Message}" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" />
+      </Border>
+    </Panel>
+  </DockPanel>
+</Window>

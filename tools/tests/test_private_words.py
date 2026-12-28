@@ -1,60 +1,31 @@
 """Tests of the check that stops a push with a private word. The words here are samples."""
 
-import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from repository import ROOT, RepositoryTest, run
+
 WORDS = "# A comment line is not a word.\n\nHidden Harbour\nBjørnøy\n"
 PRIVATE_LINE = "The photos come from Hidden Harbour.\n"
 
 
-def run(*command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    # Git sets variables for its hooks. They would point these commands to the wrong repository.
-    environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    return subprocess.run(
-        command, cwd=cwd, env=environment, capture_output=True, text=True, encoding="utf-8"
-    )
-
-
-class PrivateWordsTest(unittest.TestCase):
+class PrivateWordsTest(RepositoryTest):
     def setUp(self) -> None:
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        base = Path(folder.name)
-        self.clone = base / "clone"
-        self.server = base / "server.git"
-        self.words = base / "words.txt"
+        super().setUp()
+        self.server = self.base / "server.git"
+        self.words = self.base / "words.txt"
         self.words.write_text(WORDS, encoding="utf-8")
-        run("git", "init", "--quiet", "--bare", str(self.server), cwd=base)
-        run("git", "init", "--quiet", "--initial-branch=main", str(self.clone), cwd=base)
-        self.git("config", "user.name", "tester")
-        self.git("config", "user.email", "tester@example.com")
-        self.git("config", "commit.gpgsign", "false")
-        self.git("config", "core.autocrlf", "false")
+        run("git", "init", "--quiet", "--bare", str(self.server), cwd=self.base)
         self.git("config", "privatewords.file", str(self.words))
         self.git("remote", "add", "origin", str(self.server))
-        # The real hook of this repository, with the real script.
+        # The real hook starts this script with the same arguments.
         hook = self.clone / ".git" / "hooks" / "pre-push"
         script = (ROOT / "tools" / "private_words.py").as_posix()
         python = Path(sys.executable).as_posix()
         hook.write_text(f'#!/bin/sh\nexec "{python}" "{script}" push "$1"\n', encoding="utf-8")
         hook.chmod(0o755)
-
-    def git(self, *arguments: str) -> str:
-        result = run("git", *arguments, cwd=self.clone)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
-
-    def commit(self, name: str, content: str | bytes, message: str = "docs: add a file") -> None:
-        path = self.clone / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content if isinstance(content, bytes) else content.encode())
-        self.git("add", "--all")
-        self.git("commit", "--quiet", "-m", message)
 
     def push(self, *refs: str) -> subprocess.CompletedProcess[str]:
         return run("git", "push", "origin", *(refs or ("main",)), cwd=self.clone)

@@ -3,20 +3,39 @@
 A desktop app to count birds in the photos of nest cameras. It runs on Windows 11 and
 Ubuntu 24.04, needs no network, and never changes a photo.
 
-The project is at its start, and there is no release yet.
+There is no release yet. The app can show the photos of a camera in the order of their time. The
+counting comes next. The [specification](docs/specs/photo-counter-v1.md) describes the full app.
+
+## Use the app
+
+1. Extract the package, and start `nest-photo-counter` in its folder. An installation or a network
+   is not necessary.
+2. Select the folder that contains the camera folders.
+3. Select a camera folder. The app shows the photos of all visit folders, sorted by the time of the
+   camera. A photo without a time comes last.
+4. Go to the next photo with the right arrow or the space bar, and back with the left arrow.
+
+The app needs this structure of the folders. The names can be different:
+
+```text
+photos/                 the folder that you select
+  CAM01_SiteA/          one folder for each camera
+    2026-06-14/         one folder for each visit to the camera
+      IMG_0001.JPG
+    2026-06-21/
+      IMG_0001.JPG
+```
 
 ## Work on the code
 
-You need git and Python 3.12 or newer. Turn on the checks before a push one time in each clone:
+You need the .NET SDK of [global.json](global.json) and Python 3.12 or newer. This command runs all
+checks and makes the packages for both systems in the folder `out`:
 
 ```sh
-git config core.hooksPath .githooks
-git config privatewords.file /path/to/your/private-words.txt
+python tools/check.py
 ```
 
-The history of this repository is public. Thus the check reads each new commit and stops the push
-if it finds a word from your private word list, or if there is no list. The list has one word on
-each line. Keep it outside the clone.
+Before your first push, turn on the checks of the push. [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
 ## Copyright
 
