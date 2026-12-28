@@ -22,12 +22,17 @@ internal static class Texts
     public const string NoPhotos = "The visit folders of this camera folder contain no JPEG photos.";
     public const string Damaged = "The app cannot show this photo. The file is damaged or is not a JPEG photo.";
 
+    public const string Incomplete = "This photo is not complete. A part of the picture is missing.";
+
     public static string Reading(int count) => $"Reading the photos: {count}";
 
     public static string Position(int number, int count) => $"{number} of {count}";
 
     public static string OutsideVisitFolders(int count) =>
         $"Photos that are in no visit folder: {count}. The app does not show them.";
+
+    public static string UnreadablePhotos(int count) =>
+        $"Photos that the app cannot read: {count}. They are at the end, because their time is not known.";
 
     public static string CannotRead(string reason) =>
         $"The app cannot read this. Make sure that the disk is connected, and try again.\n\n{reason}";

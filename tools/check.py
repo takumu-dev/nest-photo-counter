@@ -17,14 +17,10 @@ TESTS = "tests/NestPhotoCounter.Tests/bin/Debug/net10.0/NestPhotoCounter.Tests.d
 
 def run(name: str, command: list[str]) -> bool:
     start = time.monotonic()
-    # Git sets variables for its hooks. They would point the tests to the wrong repository.
-    environment = {
-        name: value for name, value in dotnet.environment().items() if not name.startswith("GIT_")
-    }
     result = subprocess.run(
         command,
         cwd=dotnet.ROOT,
-        env=environment | {"PYTHONUTF8": "1"},
+        env=dotnet.environment() | {"PYTHONUTF8": "1"},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         encoding="utf-8",

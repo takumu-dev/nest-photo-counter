@@ -1,13 +1,19 @@
 using System.ComponentModel;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using NestPhotoCounter.Core;
+using SkiaSharp;
 
 namespace NestPhotoCounter.App;
 
 /// <summary>What the main window shows. All members are for the screen thread.</summary>
 internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged, IDisposable
 {
+    // More than the largest cameras make. The limit protects the memory from a damaged size.
+    private const long MaximumPixels = 200_000_000;
+
     private CancellationTokenSource _work = new();
     private CameraFolder? _folder;
     private int _index;
@@ -29,9 +35,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     public string? Position => Photo is null ? null : Texts.Position(_index + 1, _folder!.Photos.Count);
 
-    public string? Notice => _folder is { OutsideVisitFolders: > 0 and int count }
-        ? Texts.OutsideVisitFolders(count)
-        : null;
+    public string? Notice { get; private set; }
 
     public string? Message { get; private set; } = Texts.Start;
 
@@ -42,7 +46,6 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         CancellationToken stop = StartWork();
         PhotoRoot = path;
         CameraFolders = [];
-        _folder = null;
         Show(null, message: null);
         try
         {
@@ -59,10 +62,10 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
     }
 
-    public async Task OpenCameraFolderAsync(string name)
+    /// <summary>Opens a camera folder. It gives false if the user must try again.</summary>
+    public async Task<bool> OpenCameraFolderAsync(string name)
     {
         CancellationToken stop = StartWork();
-        _folder = null;
         Show(null, message: null);
         Progress<int> progress = new(count =>
         {
@@ -77,21 +80,24 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             CameraFolder folder = await service.OpenCameraFolderAsync(PhotoRoot!, name, progress, stop);
             if (stop.IsCancellationRequested)
             {
-                return;
+                return true;
             }
 
             _folder = folder;
+            Notice = NoticeOf(folder);
             if (folder.Photos.Count == 0)
             {
                 Show(null, Texts.NoPhotos);
-                return;
+                return true;
             }
 
             await ShowPhotoAsync(0, stop);
+            return true;
         }
         catch (Exception error) when (IsExpected(error))
         {
             ShowError(error, stop);
+            return stop.IsCancellationRequested;
         }
     }
 
@@ -124,6 +130,8 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         _work.Dispose();
         _work = new CancellationTokenSource();
         _busy = true;
+        _folder = null;
+        Notice = null;
         return _work.Token;
     }
 
@@ -137,8 +145,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         try
         {
             byte[] content = await service.ReadPhotoAsync(photo, stop);
-            picture = await Task.Run(() => Decode(content), stop);
-            message = picture is null ? Texts.Damaged : null;
+            (picture, message) = await Task.Run(() => Decode(content), stop);
         }
         catch (Exception error) when (IsExpected(error))
         {
@@ -156,16 +163,49 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         Show(photo, message, picture);
     }
 
-    private static Bitmap? Decode(byte[] content)
+    private static string? NoticeOf(CameraFolder folder)
     {
-        try
+        List<string> notices = [];
+        if (folder.OutsideVisitFolders > 0)
         {
-            using MemoryStream stream = new(content);
-            return new Bitmap(stream);
+            notices.Add(Texts.OutsideVisitFolders(folder.OutsideVisitFolders));
         }
-        catch (ArgumentException)
+
+        if (folder.UnreadablePhotos > 0)
         {
-            return null;
+            notices.Add(Texts.UnreadablePhotos(folder.UnreadablePhotos));
+        }
+
+        return notices.Count > 0 ? string.Join("\n\n", notices) : null;
+    }
+
+    // The class Bitmap of Avalonia can also read a photo, but it does not tell when a part is missing.
+    private static (Bitmap? Picture, string? Message) Decode(byte[] content)
+    {
+        using MemoryStream stream = new(content);
+        using SKCodec? codec = SKCodec.Create(stream, out SKCodecResult result);
+        if (result != SKCodecResult.Success || (long)codec.Info.Width * codec.Info.Height > MaximumPixels)
+        {
+            return (null, Texts.Damaged);
+        }
+
+        SKImageInfo form = new(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        WriteableBitmap picture = new(
+            new PixelSize(form.Width, form.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        using (ILockedFramebuffer pixels = picture.Lock())
+        {
+            result = codec.GetPixels(form, pixels.Address, pixels.RowBytes, SKCodecOptions.Default);
+        }
+
+        switch (result)
+        {
+            case SKCodecResult.Success:
+                return (picture, null);
+            case SKCodecResult.IncompleteInput:
+                return (picture, Texts.Incomplete);
+            default:
+                picture.Dispose();
+                return (null, Texts.Damaged);
         }
     }
 

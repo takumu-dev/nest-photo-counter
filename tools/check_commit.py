@@ -16,13 +16,13 @@ import tempfile
 from pathlib import Path
 
 CHECK = ["tools/check.py"]
+# Git sets variables for its hooks. They would point all commands to the wrong repository.
+ENVIRONMENT = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
 
 
 def git(*arguments: str, cwd: Path | None = None) -> str:
-    # Git sets variables for its hooks. They would point these commands to the wrong repository.
-    environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     result = subprocess.run(
-        ["git", *arguments], cwd=cwd, env=environment, capture_output=True, encoding="utf-8"
+        ["git", *arguments], cwd=cwd, env=ENVIRONMENT, capture_output=True, encoding="utf-8"
     )
     if result.returncode != 0:
         raise SystemExit(f"git {arguments[0]}: {result.stderr.strip()}")
@@ -43,7 +43,7 @@ def passes(commit: str, repository: Path) -> bool:
     try:
         git("clone", "--quiet", "--no-checkout", str(repository), str(copy))
         git("checkout", "--quiet", "--detach", commit, cwd=copy)
-        return subprocess.run([sys.executable, *CHECK], cwd=copy).returncode == 0
+        return subprocess.run([sys.executable, *CHECK], cwd=copy, env=ENVIRONMENT).returncode == 0
     finally:
         delete(copy)
 

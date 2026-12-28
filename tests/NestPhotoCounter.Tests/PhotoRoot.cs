@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using NestPhotoCounter.TestPhotos;
 
 namespace NestPhotoCounter.Tests;
@@ -7,6 +9,7 @@ namespace NestPhotoCounter.Tests;
 internal sealed class PhotoRoot : IDisposable
 {
     private readonly DirectoryInfo _parent = Directory.CreateTempSubdirectory("nest-photo-counter-");
+    private string? _closed;
 
     public PhotoRoot()
     {
@@ -27,6 +30,29 @@ internal sealed class PhotoRoot : IDisposable
         return file;
     }
 
+    /// <summary>Takes the permission to list a folder away, or gives it back.</summary>
+    public void SetClosed(string path, bool closed)
+    {
+        DirectoryInfo folder = new(Path.Combine(Folder, path));
+        if (OperatingSystem.IsWindows())
+        {
+            FileSystemAccessRule rule = new(
+                WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+            DirectorySecurity security = folder.GetAccessControl();
+            AccessControlModification change = closed ? AccessControlModification.Add : AccessControlModification.Remove;
+            security.ModifyAccessRule(change, rule, out _);
+            folder.SetAccessControl(security);
+        }
+        else
+        {
+            folder.UnixFileMode = closed
+                ? UnixFileMode.None
+                : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        }
+
+        _closed = closed ? path : null;
+    }
+
     /// <summary>The SHA-256 value of each file.</summary>
     public SortedDictionary<string, string> Fingerprints() =>
         new(
@@ -35,5 +61,13 @@ internal sealed class PhotoRoot : IDisposable
                 .ToDictionary(file => file, file => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)))),
             StringComparer.Ordinal);
 
-    public void Dispose() => _parent.Delete(recursive: true);
+    public void Dispose()
+    {
+        if (_closed is not null)
+        {
+            SetClosed(_closed, false);
+        }
+
+        _parent.Delete(recursive: true);
+    }
 }

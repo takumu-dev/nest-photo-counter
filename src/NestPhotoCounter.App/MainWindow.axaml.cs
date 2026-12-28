@@ -64,7 +64,11 @@ internal sealed partial class MainWindow : Window
     {
         if (CameraFolders.SelectedItem is string name)
         {
-            await _model.OpenCameraFolderAsync(name);
+            if (!await _model.OpenCameraFolderAsync(name))
+            {
+                // The user can then select the same folder again.
+                CameraFolders.SelectedItem = null;
+            }
         }
     }
 

@@ -58,8 +58,12 @@
       <Image Name="Picture" Source="{Binding Picture}" Stretch="Uniform"
              RenderOptions.BitmapInterpolationMode="HighQuality"
              AutomationProperties.Name="{x:Static app:Texts.Photo}" />
-      <TextBlock Name="Message" Text="{Binding Message}" FontSize="18" MaxWidth="560" TextWrapping="Wrap"
-                 TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <!-- The background makes the text readable on a photo that is not complete. -->
+      <Border Background="#D0141414" Padding="16" MaxWidth="600" HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Name="Message" Text="{Binding Message}" FontSize="18" TextWrapping="Wrap" TextAlignment="Center" />
+      </Border>
     </Panel>
   </DockPanel>
 </Window>

@@ -9,7 +9,6 @@ namespace NestPhotoCounter.Core;
 /// <summary>Reads the EXIF value DateTimeOriginal from a JPEG file.</summary>
 internal static class CameraTimeReader
 {
-    private const byte StartOfPicture = 0xDA;
     private const byte ExifData = 0xE1;
 
     /// <summary>
@@ -22,20 +21,13 @@ internal static class CameraTimeReader
     // disk and for a damaged photo.
     private static byte[]? FindExif(Stream photo)
     {
+        // The two bytes that start each JPEG file.
+        photo.Seek(2, SeekOrigin.Begin);
         Span<byte> head = stackalloc byte[4];
-        if (photo.ReadAtLeast(head[..2], 2, throwOnEndOfStream: false) < 2 || head is not [0xFF, 0xD8, ..])
-        {
-            return null;
-        }
-
         while (photo.ReadAtLeast(head, 4, throwOnEndOfStream: false) == 4 && head[0] == 0xFF)
         {
-            int length = BinaryPrimitives.ReadUInt16BigEndian(head[2..]) - 2;
-            if (length < 0 || head[1] == StartOfPicture)
-            {
-                return null;
-            }
-
+            // The length in the file includes its own two bytes. A damaged file can have a lower value.
+            int length = Math.Max(BinaryPrimitives.ReadUInt16BigEndian(head[2..]) - 2, 0);
             if (head[1] != ExifData)
             {
                 photo.Seek(length, SeekOrigin.Current);
@@ -43,11 +35,7 @@ internal static class CameraTimeReader
             }
 
             byte[] content = new byte[length];
-            if (photo.ReadAtLeast(content, length, throwOnEndOfStream: false) < length)
-            {
-                return null;
-            }
-
+            photo.ReadAtLeast(content, length, throwOnEndOfStream: false);
             // XMP data uses the same mark.
             if (content.AsSpan().StartsWith("Exif\0\0"u8))
             {
