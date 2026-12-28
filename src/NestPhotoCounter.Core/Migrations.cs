@@ -38,5 +38,10 @@ internal static class Migrations
             PRIMARY KEY (result_id, species_id)
         ) STRICT, WITHOUT ROWID;
         """,
+        """
+        -- NULL: the species lines decide if the photo is counted.
+        ALTER TABLE result ADD COLUMN state TEXT CHECK (state IN ('no birds', 'not clear'));
+        ALTER TABLE result ADD COLUMN note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 500);
+        """,
     ];
 }

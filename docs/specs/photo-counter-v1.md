@@ -99,7 +99,7 @@ What the app does in special cases:
 | --- | --- |
 | The same fingerprints are in a folder with a new name, and the old folder is gone | The app shows both names and asks if the folder was renamed. After "yes", the counts move to the new name. |
 | The same fingerprint is two times in one photo root | The app shows both paths. The user selects the one to count. The other one gets no CSV line. If the other one already has a count, the count moves to the selected one. If both have different counts, the app shows both and the user selects one. |
-| The file is damaged and the app cannot show it | The app shows a message in place of the photo. The user can mark it "Not clear" or go to the next photo. |
+| The file is damaged and the app cannot show it | The app shows a message in place of the photo. The user can mark it "Not clear", write a note, or go to the next photo. It is finished when it is "Not clear". It cannot have counts or be "No birds". |
 | The disk is removed during the work | The app keeps all saved counts, tells the user and waits until the disk is back. |
 | The fingerprint of a photo with a count changed | The app keeps the count and lists the photo. The combine report shows it too. |
 
@@ -120,6 +120,7 @@ A photo has one of these states:
 - A box holds a whole number from 0 to 9999.
 - A photo has one line or none for each species. "Unknown bird" is one more species that always exists. Nobody can remove it, but its key can change.
 - "No birds" and "Not clear" have no species lines. If the photo has lines, the app asks before it removes them.
+- If the user adds a species line to a photo with "No birds" or "Not clear", this state ends.
 - A note is possible in each state. It has 500 characters or fewer. A note alone does not finish a photo.
 - If the user leaves a photo that has an empty species line, the app says that the photo is not finished. It does not block.
 
@@ -135,11 +136,11 @@ A photo has one of these states:
 | `B` | "No birds", then go to the next photo. |
 | `U` | "Not clear". |
 | `D` | Copy (duplicate) the species lines of the photo before, with empty boxes. Only if this photo has no lines. |
-| `M` | Open the note. |
+| `M` | Open the note. `Enter` goes back to the keys. `Shift` and `Enter` start a new line. |
 | `Space`, right arrow | Next photo. |
 | Left arrow | Previous photo. |
-| `N` | Next photo that is not finished. |
-| `Z` | Make the photo larger, or go back. |
+| `N` | Next photo that is not finished. After the last photo, the search continues at the first one. |
+| `Z` | Make the photo larger, or go back. The mouse, or `Shift` with an arrow key, moves the visible part. The next photo shows complete. |
 | `Ctrl` and `Z` | Undo the last change, also in an earlier photo. The app then shows that photo. |
 
 - The data manager gives each species a key: a digit from 1 to 9, or a letter that is not in the table. "Unknown bird" starts with the key `X`. Two active species cannot have the same key.
@@ -148,7 +149,8 @@ A photo has one of these states:
 - Caps Lock has no effect. `Shift` with a species key does nothing.
 - The digits of the number block work in the same way.
 - A key acts only on the photo that is on the screen. When the user presses a key before the new photo is visible, the app ignores it. If it did not, a fast user could give a count to a photo that they did not see.
-- `Ctrl` and `Z` works for the last 100 changes since the start of the app. An undo is also a saved change.
+- `Ctrl` and `Z` works for the last 100 changes since the start of the app. An undo is also a saved change. A number or a note that the user types is one change.
+- `B`, and `Ctrl` and `Z`, act one time for each press. If the user holds the key down, the app does not mark or undo more.
 - All actions are also possible with the mouse.
 
 ### 5.4 Check photos
@@ -383,9 +385,8 @@ No module except the photo library gets a path to a photo file for opening. This
 | `season` | project number, season, season file version, content and SHA-256 value |
 | `photo` | id, camera folder, visit folder, path, size, change time, fingerprint, camera time, position found, duplicate of |
 | `visit` | camera folder, visit folder, saved date, difference in seconds, second difference in seconds and the camera time where it starts (both can be empty) |
-| `result` | photo id, observer, count type, state, note, time of the last change |
+| `result` | photo id, observer, count type, state ("No birds", "Not clear", or empty if the species lines decide), note, time of the last change |
 | `species_line` | result, species id, adults, chicks, eggs (each one can be empty) |
-| `change_log` | number, result, content before the change. For undo |
 | `result_set` | camera folder, visit folder, observer, count type, source file, serial number, date, computer number. Only for combined results |
 | `combined_result`, `combined_line` | the same fields as `result` and `species_line`, for one result set, with the path and the fingerprint of the photo |
 | `combined_visit` | camera folder, visit folder, the time correction of each result set (both differences and the start), the selected correction |
@@ -393,6 +394,7 @@ No module except the photo library gets a path to a photo file for opening. This
 | `position` | the last photo for each observer, count type, camera folder and visit folder |
 | `last_use` | the last observer, count type, camera folder, visit folder and photo |
 
+- The changes for undo are in the memory and not in the database, because undo works only since the start of the app. A change that is not saved, for example because the disk is full, can then be undone too.
 - The combined results are in separate tables, so an undo of a combine cannot change the counts of this computer.
 - The database is in the user data folder of the system, not in the app folder and not on a USB stick. A new app version thus finds the counts again. One user account of the system has one database for each season.
 - The database uses the WAL journal with `synchronous=FULL`. The [SQLite documentation](https://www.sqlite.org/pragma.html#pragma_synchronous) says that this combination is durable after a power failure.
@@ -504,6 +506,10 @@ These points are our choices. The client can change them when they try the step:
 | 3 | A species with three empty boxes | The photo is not finished | 2 |
 | 4 | A visit folder without a date in its name | It uses the first percentage of the season | 4 |
 | 5 | A photo that is two times on the disk | The user selects which one counts | 4 |
+| 6 | A species key on a photo with "No birds" or "Not clear" | The state ends, and the line is added | 2 |
+| 7 | `N` after the last photo | The search continues at the first photo | 2 |
+| 8 | A larger photo, and then the next photo | The next photo shows complete, so that no bird at its side is missed | 2 |
+| 9 | "No birds" for a photo that the app cannot show | Not possible, because nobody saw the photo | 2 |
 
 ## 13. Risks
 

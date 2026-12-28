@@ -35,7 +35,7 @@ internal static class PhotoLibrary
         [
             .. from visit in VisibleFolders(folder)
             from file in PhotoFiles(visit)
-            select new Photo(file, cameraFolder, NameOf(visit), PathBelow(visit, file)),
+            select new Photo(file, photoRoot, cameraFolder, NameOf(visit), PathBelow(visit, file)),
         ];
         return (photos, VisiblePhotoFiles(folder).Count());
     }
@@ -57,6 +57,8 @@ internal static class PhotoLibrary
             return false;
         }
     }
+
+    public static bool IsThere(Photo photo) => File.Exists(photo.File);
 
     public static byte[] Read(Photo photo)
     {

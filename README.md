@@ -4,7 +4,8 @@ A desktop app to count birds in the photos of nest cameras. It runs on Windows 1
 Ubuntu 24.04, needs no network, and never changes a photo.
 
 There is no release yet. The app can show the photos of a camera in the order of their time, and
-count the birds of a photo with the keyboard. The species and the observer are samples. The
+count the birds of a photo with the keyboard. It can also mark a photo as "No birds" or "Not clear",
+save a note, and undo the last changes. The species and the observer are samples. The
 [specification](docs/specs/photo-counter-v1.md) describes the full app.
 
 ## Use the app
@@ -30,8 +31,21 @@ count the birds of a photo with the keyboard. The species and the observer are s
 | `Shift` with `A`, `C`, `E`  | One less, but never less than 0                                    |
 | `Tab`                       | Go to the next box to type a number. `Enter` goes back to the keys |
 | `Delete`                    | Remove the selected line                                           |
+| `D`                         | Copy the species of the photo before, with empty boxes             |
+| `B`                         | "No birds", then go to the next photo                              |
+| `U`                         | "Not clear"                                                        |
+| `M`                         | Write a note. `Enter` goes back to the keys                        |
+| `N`                         | Go to the next photo that is not finished                          |
+| `Z`                         | Make the photo larger, or go back. The mouse moves the photo       |
+| `Ctrl` with `Z`             | Undo the last change, also in an earlier photo                     |
 
 An empty box means "not counted", and 0 means "looked, and saw none".
+
+A photo is finished when each of its species has a number, or when it is "No birds" or "Not clear".
+These two states have no species. The app asks before it removes them. A photo that is damaged can be
+"Not clear" and can have a note.
+
+The app can undo the last 100 changes since its start. All actions are also possible with the mouse.
 
 The app saves each change immediately. When it shows "Saved", the change is on the disk, also if the
 power fails after that. The counts are in the user data folder of the computer, and not in the folder

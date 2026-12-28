@@ -55,6 +55,15 @@ public sealed class AppService : IDisposable
     public Task SaveCountAsync(Photo photo, PhotoCount count) =>
         Task.Run(() => _store.Save(photo, Observer, count));
 
+    /// <summary>Gives the photos of a camera folder that the observer finished.</summary>
+    /// <exception cref="IOException">The app cannot read the database.</exception>
+    public Task<IReadOnlySet<Photo>> FindFinishedPhotosAsync(CameraFolder folder) =>
+        Task.Run<IReadOnlySet<Photo>>(() =>
+        {
+            HashSet<(string VisitFolder, string Path)> finished = _store.FindFinished(folder.Name, Observer);
+            return folder.Photos.Where(photo => finished.Contains((photo.VisitFolder, photo.Path))).ToHashSet();
+        });
+
     public void Dispose() => _store.Dispose();
 
     /// <summary>Gives the names of the camera folders in a photo root.</summary>
@@ -77,6 +86,12 @@ public sealed class AppService : IDisposable
     /// <exception cref="UnauthorizedAccessException">The user may not read the photo.</exception>
     public Task<byte[]> ReadPhotoAsync(Photo photo, CancellationToken cancel = default) =>
         Task.Run(() => PhotoLibrary.Read(photo), cancel);
+
+    /// <summary>
+    /// Tells if the file of a photo is on the disk. This is the difference between a damaged photo and a
+    /// disk that is gone.
+    /// </summary>
+    public Task<bool> IsPhotoThereAsync(Photo photo) => Task.Run(() => PhotoLibrary.IsThere(photo));
 
     private static async Task<CameraFolder> OpenCameraFolder(
         string photoRoot, string name, IProgress<int>? progress, CancellationToken cancel)
