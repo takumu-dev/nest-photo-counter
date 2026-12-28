@@ -138,6 +138,10 @@ public sealed class MainWindowTests : IDisposable
 
         Assert.Equal(Texts.Incomplete, Text("Message"));
         Assert.NotNull(Find<Image>("Picture").Source);
+        // Only the bottom of the picture can be missing. There the message hides no birds.
+        Control message = Find<TextBlock>("Message");
+        Control area = Find<Panel>("PhotoArea");
+        Assert.True(message.TranslatePoint(default, area)!.Value.Y > area.Bounds.Height * 0.8);
     }
 
     [AvaloniaFact]
@@ -147,7 +151,7 @@ public sealed class MainWindowTests : IDisposable
             _root.AddPhoto($"{Camera}/2026-06-14/a.jpg"), TestContext.Current.CancellationToken);
         // The height and the width come after the start of the frame, its length and its precision.
         int frame = photo.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0xC0]);
-        photo.AsSpan(frame + 5, 4).Fill(0xFF);
+        photo.AsSpan(frame + 5, 4).Fill(0x50);
         _root.Add($"{Camera}/2026-06-14/a.jpg", photo);
 
         await OpenAsync(Camera);
@@ -212,6 +216,9 @@ public sealed class MainWindowTests : IDisposable
         await OpenAsync(Camera);
 
         Assert.Equal($"{Texts.OutsideVisitFolders(1)}\n\n{Texts.UnreadablePhotos(1)}", Text("Notice"));
+
+        await _window.OpenPhotoRootAsync(_root.Folder);
+        Assert.Null(Text("Notice"));
     }
 
     [AvaloniaFact]
@@ -320,6 +327,7 @@ public sealed class MainWindowTests : IDisposable
     public async Task The_window_shows_the_progress_while_it_reads_the_photos()
     {
         AddThreeVisits();
+        _root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
         await StartAsync();
         List<string?> messages = [];
         Find<TextBlock>("Message").PropertyChanged += (_, _) => messages.Add(Text("Message"));
@@ -328,6 +336,11 @@ public sealed class MainWindowTests : IDisposable
         await WaitForAsync(() => Text("CameraFolder") == Camera);
 
         Assert.Contains(Texts.Reading(3), messages);
+
+        messages.Clear();
+        Find<ComboBox>("CameraFolders").SelectedItem = "CAM02_SiteB";
+        await WaitForAsync(() => Text("CameraFolder") == "CAM02_SiteB");
+        Assert.Contains(Texts.Reading(1), messages);
     }
 
     [AvaloniaFact]
@@ -407,7 +420,8 @@ public sealed class MainWindowTests : IDisposable
     private void Click(string button)
     {
         Button target = Find<Button>(button);
-        Point middle = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), _window)!.Value;
+        Point middle = target.TranslatePoint(
+            new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), _window)!.Value;
         _window.MouseDown(middle, MouseButton.Left);
         _window.MouseUp(middle, MouseButton.Left);
     }

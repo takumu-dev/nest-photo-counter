@@ -121,10 +121,16 @@ public sealed class CameraFolderTests : IDisposable
         _root.Add($"{Camera}/2026-06-14/e.jpg", [0xFF, 0xD8, 0xFF, 0xE1, 0xFF, 0xFF, .. "Exif\0\0"u8]);
         // The first segment says that it is shorter than its own length field.
         _root.Add($"{Camera}/2026-06-14/f.jpg", [0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x00]);
+        // The mark of the segment with the time is wrong.
+        byte[] wrongMark = SamplePhoto.Make("g", "2026:06:14 08:00:00");
+        wrongMark[2] = 0;
+        _root.Add($"{Camera}/2026-06-14/g.jpg", wrongMark);
 
         CameraFolder folder = await OpenAsync();
 
-        Assert.Equal(["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg"], folder.Photos.Select(item => item.Path));
+        Assert.Equal(
+            ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg", "g.jpg"],
+            folder.Photos.Select(item => item.Path));
         Assert.All(folder.Photos.Skip(1), item => Assert.Null(item.CameraTime));
     }
 
@@ -198,6 +204,20 @@ public sealed class CameraFolderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_disk_that_goes_away_while_the_app_reads_is_an_error()
+    {
+        foreach (int number in Enumerable.Range(0, 40))
+        {
+            _root.AddPhoto($"{Camera}/2026-06-14/{number}.jpg");
+        }
+
+        GoneAtFirstReport disk = new(Path.Combine(_root.Folder, Camera));
+
+        await Assert.ThrowsAnyAsync<IOException>(() => _service.OpenCameraFolderAsync(
+            _root.Folder, Camera, disk, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task A_photo_that_another_program_has_open_is_not_a_problem()
     {
         string open = _root.AddPhoto($"{Camera}/2026-06-14/a.jpg", "2026:06:14 08:00:00");
@@ -236,6 +256,17 @@ public sealed class CameraFolderTests : IDisposable
     [Fact]
     public async Task A_folder_that_is_gone_is_an_error_and_not_an_empty_folder() =>
         await Assert.ThrowsAnyAsync<IOException>(OpenAsync);
+
+    private sealed class GoneAtFirstReport(string folder) : IProgress<int>
+    {
+        public void Report(int value)
+        {
+            if (value == 1)
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
 
     private Task<CameraFolder> OpenAsync() =>
         _service.OpenCameraFolderAsync(_root.Folder, Camera, cancel: TestContext.Current.CancellationToken);

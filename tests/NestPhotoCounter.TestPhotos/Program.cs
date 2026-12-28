@@ -22,9 +22,11 @@ foreach (string camera in cameras)
         for (int number = 1; number <= PhotosOfVisit; number++)
         {
             DateTime time = visit.AddHours(6 + number);
-            string label = string.Create(CultureInfo.InvariantCulture, $"{time:yyyy-MM-dd HH:mm:ss}   {camera}   SAMPLE");
+            string label = string.Create(
+                CultureInfo.InvariantCulture, $"{time:yyyy-MM-dd HH:mm:ss}   {camera}   SAMPLE");
             // 3 megapixels, as the photos of many nest cameras.
-            byte[] photo = SamplePhoto.Make(label, SamplePhoto.ExifTime(time), 2048, birds: ((number * 2) + visit.Day) % 5);
+            byte[] photo = SamplePhoto.Make(
+                label, SamplePhoto.ExifTime(time), 2048, birds: ((number * 2) + visit.Day) % 5);
             await File.WriteAllBytesAsync(
                 Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"IMG_{number:0000}.JPG")), photo);
         }
@@ -33,8 +35,10 @@ foreach (string camera in cameras)
 
 // Special cases in the last visit of the first camera.
 string last = Path.Combine(target, cameras[0], "2026-06-28");
-await File.WriteAllBytesAsync(Path.Combine(last, "IMG_0009.JPG"), SamplePhoto.Make("NO CAMERA TIME   SAMPLE", null, 2048));
-await File.WriteAllTextAsync(Path.Combine(last, "IMG_0010.JPG"), "This is not a photo.");
+byte[] withoutTime = SamplePhoto.Make("NO CAMERA TIME   SAMPLE", null, 2048);
+await File.WriteAllBytesAsync(Path.Combine(last, "IMG_0009.JPG"), withoutTime);
+await File.WriteAllBytesAsync(Path.Combine(last, "IMG_0010.JPG"), withoutTime[..(withoutTime.Length / 2)]);
+await File.WriteAllTextAsync(Path.Combine(last, "IMG_0011.JPG"), "This is not a photo.");
 await File.WriteAllTextAsync(Path.Combine(last, "notes.txt"), "The app ignores this file.");
 Console.WriteLine($"The test photos are in {Path.GetFullPath(target)}.");
 return 0;

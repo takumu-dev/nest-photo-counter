@@ -20,9 +20,9 @@ this document only gives the reason. The other rules are here in full.
   rule off for a full folder, with the reason in a comment.
 - **Few public types.** The app service and its results are public. All other types of the core are
   internal, so that the compiler stops a screen that goes around the app service.
-- **Expected failures are not errors.** A damaged photo is normal, and the app continues. An error
-  of the disk is an exception that reaches the user, because the app would show wrong results
-  without a message.
+- **Expected failures are not errors.** One photo that is damaged, or that the app cannot read, is
+  normal. The app tells the user and continues. An error of the disk is an exception that reaches the
+  user, because the app would show wrong results without a message.
 - **No fixed dates and numbers of a system language.** The build uses the same culture on each
   computer.
 - **Comments say why, not what.** Write comments and documents in simple English: short sentences,
