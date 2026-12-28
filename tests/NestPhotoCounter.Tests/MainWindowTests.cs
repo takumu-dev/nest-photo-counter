@@ -419,6 +419,8 @@ public sealed class MainWindowTests : IDisposable
 
     private void Click(string button)
     {
+        // A button that has just become visible has no position before the next layout of the window.
+        _window.UpdateLayout();
         Button target = Find<Button>(button);
         Point middle = target.TranslatePoint(
             new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), _window)!.Value;
