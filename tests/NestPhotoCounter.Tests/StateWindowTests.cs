@@ -45,8 +45,11 @@ public sealed class StateWindowTests : WindowTest
         AddThreeVisits();
         await OpenAsync(Camera);
 
-        // The system sends the key again and again while the user holds it.
-        for (int times = 0; times < 5; times++)
+        // The system sends the key again and again while the user holds it, also after the next photo is visible.
+        Window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
+        Window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
+        await WaitForAsync(() => Text("PhotoPosition") != "1 of 3");
+        for (int times = 0; times < 4; times++)
         {
             Window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
             await SettleAsync();
