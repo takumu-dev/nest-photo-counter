@@ -636,8 +636,7 @@ public sealed class StateWindowTests : WindowTest
         Assert.True(Find<ScrollViewer>("LinesArea").Bounds.Height >= 80);
     }
 
-    /// <summary>The place of the full picture in the photo area. A part of it can be outside.</summary>
-    // The pixels of the photo in the window.
+    /// <summary>The pixels of the photo in the window.</summary>
     private byte[] DrawnPhoto()
     {
         Panel area = Find<Panel>("PhotoArea");
@@ -655,6 +654,7 @@ public sealed class StateWindowTests : WindowTest
         return photo;
     }
 
+    /// <summary>The place of the full picture in the photo area. A part of it can be outside.</summary>
     private Rect Shown()
     {
         Window.UpdateLayout();
