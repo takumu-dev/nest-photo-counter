@@ -47,7 +47,7 @@ internal sealed class CountStore : IDisposable
 
     public string DatabaseFile { get; }
 
-    /// <summary>The folder with the copies of the last starts and from before each migration.</summary>
+    /// <summary>The folder with the copies of the last starts and days, and from before each migration.</summary>
     public string CopyFolder => _copies.Folder;
 
     /// <summary>The reason why there is no copy of this start, or null.</summary>

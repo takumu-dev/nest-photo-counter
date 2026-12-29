@@ -314,8 +314,13 @@ One line for each species line. One line for each photo with "No birds" or "Not 
 
 ### 5.13 Backup
 
-- At each start, the app checks the database, makes a copy of it and keeps the last 10 copies. The copies are in the folder `copies` next to the database. If the database is damaged, the app says so, makes no copy and removes no copy.
-- The names of the copies have a number, because the clock of a computer can be wrong after a power failure. The copy from before a change of the tables stays in addition to the 10 copies.
+- At each start, the app checks the database, and makes a copy of it. The copies are in the folder `copies` next to the database. If the database is damaged, the app says so, makes no copy and removes no copy.
+- The app keeps the copies of the last 10 starts. In addition, it keeps one copy for each of the last 10 days on which it started. Thus many starts in one day do not remove the copies of the days before. There are at most 20 of these copies.
+- The copy of a day is the first one of that day. The app makes a copy at its start, so this copy has all counts of the days before. An error that a user makes later on that day cannot be in it, and more starts do not replace it. The last copy of a day would be worse: if a person starts the app only in the morning, their work of that day is only in the first copy of the next day.
+- The names of the copies have a number, and the number gives the order of the starts and of the days. The clock of a computer can be wrong after a power failure. A date in the future or in the past is thus only one more day, and it does not make the other copies older or newer. If the clock starts again at the same wrong date each time, the app cannot see the different days. The copies of the last 10 starts then stay.
+- The name also has the date and the time of the computer. A day starts at midnight in the time zone of the computer.
+- The app makes no copy while it is open. If it stays open for several days, only the day of its start has a copy.
+- The copy from before a change of the tables stays in addition to these copies.
 - If the app cannot make the copy, for example because the disk is full, the user can count. The start screen, "My work" and the counting screen show a message with the reason. It tells the user to inform the data manager.
 - On the main computer, "Save full backup" writes one file with the database and the season file. "Restore" first makes a copy of the current state.
 - A backup contains no photos. The app says this.
@@ -515,7 +520,8 @@ These points are our choices. The client can change them when they try the step:
 | 9 | "No birds" for a photo that the app cannot show | Not possible, because nobody saw the photo | 2 |
 | 10 | A camera folder or a visit folder that the user opens | It opens at the first photo that is not finished, and not at the photo that was open there before | 2 |
 | 11 | The numbers of the progress | They contain only the photos that are on the disk now | 2 |
-| 12 | A copy of the database is not possible | The user can count, and a message tells them to inform the data manager | 2 |
+| 12 | The copy that stays for a day | The first one of that day | 2 |
+| 13 | A copy of the database is not possible | The user can count, and a message tells them to inform the data manager | 2 |
 
 ## 13. Risks
 

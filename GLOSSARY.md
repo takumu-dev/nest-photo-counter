@@ -54,8 +54,9 @@ photo, and continues there after a start.
 **Migration**: One numbered step that changes the tables of the database. The database saves the
 number of its last step.
 
-**Copy of the database**: A file that the app makes at each start. It keeps the last 10. _Avoid_:
-backup, which is a file that the user saves.
+**Copy of the database**: A file that the app makes at each start. It keeps the copies of the last
+10 starts, and the first copy of each of the last 10 days with a start. _Avoid_: backup, which is a
+file that the user saves.
 
 **Fingerprint**: The SHA-256 value of all bytes of a photo file.
 

@@ -202,7 +202,7 @@ class Record:
 
     def has_copies(self, number: int, damaged: int, error: str) -> None:
         """Each start makes a copy. The stop before it can lose only the last one."""
-        if not self.copies <= number <= 10 or damaged or error:
+        if not self.copies <= number <= 20 or damaged or error:
             self.problems.append(f"{number} copies after {self.copies}, {damaged} damaged. {error}")
         self.copies = number
 

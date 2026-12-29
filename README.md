@@ -66,7 +66,8 @@ of the app. A new version of the app thus finds them again:
 - **Ubuntu:** `~/.local/share/nest-photo-counter`
 
 At each start, the app also makes a copy of the counts in the folder `copies` in that place. It
-keeps the last 10 copies. To go back to a copy:
+keeps the copies of the last 10 starts, and the first copy of each of the last 10 days with a start.
+The first copy of a day has all counts of the days before. To go back to a copy:
 
 1. Close the app.
 2. Move `sample-season.sqlite` to a different folder. If there is a file with the same name and
