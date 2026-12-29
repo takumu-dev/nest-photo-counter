@@ -113,8 +113,8 @@ internal static class Texts
         $"The app cannot save which photo is open. After a restart, it opens at an earlier photo.\n{reason}";
 
     public static string NoCopy(string reason) =>
-        "The app made no copy of the saved counts at this start. You can count. Make sure that the disk of this "
-        + $"computer has free space.\n{reason}";
+        "No safety copy: the app cannot make a copy of the saved counts at this start. Tell the data manager. You can "
+        + $"count, and the app saves each count.\nReason: {reason}";
 
     public static string OutsideVisitFolders(int count) =>
         $"Photos that are in no visit folder: {count}. The app does not show them.";

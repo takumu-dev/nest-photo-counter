@@ -316,7 +316,7 @@ One line for each species line. One line for each photo with "No birds" or "Not 
 
 - At each start, the app checks the database, makes a copy of it and keeps the last 10 copies. The copies are in the folder `copies` next to the database. If the database is damaged, the app says so, makes no copy and removes no copy.
 - The names of the copies have a number, because the clock of a computer can be wrong after a power failure. The copy from before a change of the tables stays in addition to the 10 copies.
-- If the app cannot make the copy, for example because the disk is full, the user can count and gets a notice.
+- If the app cannot make the copy, for example because the disk is full, the user can count. The start screen, "My work" and the counting screen show a message with the reason. It tells the user to inform the data manager.
 - On the main computer, "Save full backup" writes one file with the database and the season file. "Restore" first makes a copy of the current state.
 - A backup contains no photos. The app says this.
 
@@ -515,7 +515,7 @@ These points are our choices. The client can change them when they try the step:
 | 9 | "No birds" for a photo that the app cannot show | Not possible, because nobody saw the photo | 2 |
 | 10 | A camera folder or a visit folder that the user opens | It opens at the first photo that is not finished, and not at the photo that was open there before | 2 |
 | 11 | The numbers of the progress | They contain only the photos that are on the disk now | 2 |
-| 12 | A copy of the database is not possible | The user can count and gets a notice | 2 |
+| 12 | A copy of the database is not possible | The user can count, and a message tells them to inform the data manager | 2 |
 
 ## 13. Risks
 

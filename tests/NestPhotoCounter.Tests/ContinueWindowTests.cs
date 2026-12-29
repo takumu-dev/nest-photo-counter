@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Microsoft.Data.Sqlite;
 using NestPhotoCounter.App;
 using Xunit;
@@ -304,10 +306,29 @@ public sealed class ContinueWindowTests : WindowTest
         await File.WriteAllTextAsync(
             Path.Combine(Root.DataFolder, "copies"), "", TestContext.Current.CancellationToken);
         Restart();
+        await ShowAsync();
 
-        await OpenAsync(Camera);
+        // The message is on the start screen, during the count and on "My work".
+        AssertNoCopyMessage();
+        Press(PhysicalKey.Enter);
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 3");
+        AssertNoCopyMessage();
+        Press(PhysicalKey.F2);
+        await WaitForAsync(() => Find<Control>("WorkArea").IsEffectivelyVisible);
+        AssertNoCopyMessage();
+    }
 
-        Assert.StartsWith(Texts.NoCopy(""), Text("Notice"), StringComparison.Ordinal);
+    private void AssertNoCopyMessage()
+    {
+        Window.UpdateLayout();
+        TextBlock notice = Find<TextBlock>("Notice");
+        Assert.StartsWith(Texts.NoCopy(""), notice.Text, StringComparison.Ordinal);
+        Assert.Contains("Tell the data manager", notice.Text, StringComparison.Ordinal);
+        Assert.True(notice.IsEffectivelyVisible);
+        // The user sees it without a scroll.
+        double bottom = notice.TranslatePoint(new Point(0, notice.Bounds.Height), Window)!.Value.Y;
+        ScrollViewer panel = notice.FindAncestorOfType<ScrollViewer>()!;
+        Assert.InRange(bottom, 0, panel.TranslatePoint(new Point(0, panel.Bounds.Height), Window)!.Value.Y);
     }
 
     private async Task ShowAsync()
