@@ -18,6 +18,10 @@ the user data folder, on the internal disk of the computer.
 - **Each change of the tables is a migration with a number.** Before a migration, the app makes a
   copy of the database. A migration that users have never changes. An app refuses a database with a
   higher number than it knows.
+- **Each start makes a copy of the database**, and the app keeps the last 10. Before that, it checks
+  the database, so that copies of a damaged database never replace the good ones. The copies have a
+  number, because the clock of a computer can be wrong after a power failure. A copy is one complete
+  file without the WAL journal. If a copy is not possible, the user can count and gets a notice.
 - **Results of other people will have their own tables.** When the app combines the files of several
   people, it can then take the results back without a change to the counts of this computer.
 

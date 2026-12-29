@@ -14,7 +14,13 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     // More than the largest cameras make. The limit protects the memory from a damaged size.
     private const long MaximumPixels = 200_000_000;
 
+    private static readonly TimeSpan _betweenLooksAtDisk = TimeSpan.FromSeconds(1);
+
     private CancellationTokenSource _work = new();
+    private CancellationTokenSource _wait = new();
+
+    // The photo that shows when its disk is back.
+    private Photo? _waitsFor;
     private CameraFolder? _folder;
     private int _index;
 
@@ -55,22 +61,45 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     public string? Message { get; private set; } = Texts.OpeningDatabase;
 
+    /// <summary>The lines of the screen "My work", or null when another screen shows.</summary>
+    public IReadOnlyList<WorkRow>? Work { get; private set; }
+
+    /// <summary>The line of "My work" where the keyboard starts.</summary>
+    public WorkRow? FirstRow { get; private set; }
+
+    public string? AllWork { get; private set; }
+
+    /// <summary>
+    /// The photo from before the start of the app, or null. While it is there, the app waits for the user to
+    /// confirm their name.
+    /// </summary>
+    public Photo? LastPhoto { get; private set; }
+
+    public string? LastPhotoText =>
+        LastPhoto is { } last ? $"{last.CameraFolder} / {last.VisitFolder} / {last.Path}" : null;
+
     public Bitmap? Picture { get; private set; }
 
     /// <summary>Opens the saved counts. Call this one time, before all other actions.</summary>
     public async Task StartAsync()
     {
-        string message;
+        string? message;
+        Photo? last = null;
         try
         {
             DatabaseState state = await service.OpenDatabaseAsync();
-            IsReady = state == DatabaseState.Ready;
+            if (state == DatabaseState.Ready)
+            {
+                last = await service.ReadLastPhotoAsync();
+                IsReady = true;
+            }
+
             message = state switch
             {
                 DatabaseState.InUse => Texts.InUse,
                 DatabaseState.Newer => Texts.NewerDatabase,
                 DatabaseState.NoSafeMode => Texts.NoSafeMode(service.DataFolder),
-                _ => Texts.Start,
+                _ => last is null ? Texts.Start : null,
             };
         }
         catch (Exception error) when (IsExpected(error))
@@ -78,41 +107,50 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             message = Texts.CannotOpenDatabase(service.DataFolder, error.Message);
         }
 
-        Show(null, message);
+        Notice = CopyNotice;
+        Show(null, message, last: last);
     }
 
-    /// <summary>Opens a photo root, if the app can save counts and the last change is saved.</summary>
-    public async Task OpenPhotoRootAsync(string path)
+    /// <summary>The user confirmed the name. The app opens the last photo from before the start.</summary>
+    public async Task ContinueAsync()
     {
-        if (!IsReady || !await LeavePhotoAsync())
+        if (LastPhoto is { } last)
         {
-            return;
-        }
-
-        CancellationToken stop = StartWork();
-        PhotoRoot = path;
-        CameraFolders = [];
-        Show(null, message: null);
-        try
-        {
-            IReadOnlyList<string> folders = await service.FindCameraFoldersAsync(path, stop);
-            if (!stop.IsCancellationRequested)
-            {
-                CameraFolders = folders;
-                Show(null, message: folders.Count == 0 ? Texts.NoCameraFolders : Texts.SelectCamera);
-            }
-        }
-        catch (Exception error) when (IsExpected(error))
-        {
-            ShowError(error, stop);
+            await ShowAgainAsync(last, Texts.LastPhotoIsGone);
         }
     }
 
     /// <summary>
-    /// Opens a camera folder at its first photo, or at another one. It gives false if the user must try
-    /// again.
+    /// Opens a photo root with the screen "My work", if the app can save counts and the last change is saved.
     /// </summary>
-    public async Task<bool> OpenCameraFolderAsync(string name, Photo? start = null)
+    public async Task OpenPhotoRootAsync(string path)
+    {
+        // The same disk can have another letter after a restart. The app then continues at the same photo.
+        if (_waitsFor?.InPhotoRoot(path) is { } photo && await service.IsPhotoThereAsync(photo))
+        {
+            await ShowAgainAsync(photo, Texts.LastPhotoIsGone);
+        }
+        else if (IsReady)
+        {
+            await OpenWorkAsync(path);
+        }
+    }
+
+    /// <summary>Shows the cameras and the visits of the open photo root with their progress.</summary>
+    public async Task ShowWorkAsync()
+    {
+        if (PhotoRoot is not null)
+        {
+            await OpenWorkAsync(PhotoRoot);
+        }
+    }
+
+    /// <summary>
+    /// Opens a camera folder, or one visit of it, at the first photo that is not finished, or at another
+    /// photo. It gives false if the user must try again.
+    /// </summary>
+    public async Task<bool> OpenCameraFolderAsync(
+        string name, string? visit = null, Photo? start = null, string? startIsGone = null)
     {
         if (!await LeavePhotoAsync())
         {
@@ -129,37 +167,66 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
                 Show(null, Texts.Reading(count));
             }
         });
+        CameraFolder folder;
         try
         {
-            CameraFolder folder = await service.OpenCameraFolderAsync(PhotoRoot!, name, progress, stop);
-            if (stop.IsCancellationRequested)
-            {
-                return true;
-            }
-
-            _folder = folder;
-            Notice = NoticeOf(folder);
-            int index = start is null ? 0 : IndexOf(start);
-            if (index < 0)
-            {
-                // The disk is there, but not the photo. Its changes must not block those before them.
-                Count.Forget(start!);
-            }
-
-            if (folder.Photos.Count == 0)
-            {
-                Show(null, Texts.NoPhotos);
-                return true;
-            }
-
-            await ShowPhotoAsync(Math.Max(index, 0), stop, index < 0 ? Texts.UndoPhotoIsGone : null);
-            return true;
+            folder = await service.OpenCameraFolderAsync(PhotoRoot!, name, progress, stop);
         }
         catch (Exception error) when (IsExpected(error))
         {
-            ShowError(error, stop);
+            await ShowErrorAsync(
+                error, name, start, () => OpenCameraFolderAsync(name, visit, start, startIsGone), stop);
             return stop.IsCancellationRequested;
         }
+
+        if (stop.IsCancellationRequested)
+        {
+            return true;
+        }
+
+        _folder = folder;
+        Notice = NoticeOf(folder);
+        int index = start is null ? -1 : IndexOf(start);
+        string? hint = null;
+        if (start is not null && index < 0)
+        {
+            // The disk is there, but not the photo. Its changes must not block those before them.
+            Count.Forget(start);
+            hint = startIsGone;
+        }
+
+        if (folder.Photos.Count == 0)
+        {
+            Show(null, Texts.NoPhotos);
+            return true;
+        }
+
+        if (index < 0)
+        {
+            try
+            {
+                // The user can open another folder during this wait.
+                (index, string? isFinished) = FirstNotFinished(
+                    folder.Photos, await service.FindFinishedPhotosAsync(folder), visit);
+                hint ??= isFinished;
+            }
+            catch (Exception error) when (IsExpected(error) || IsClosed(error, stop))
+            {
+                if (!stop.IsCancellationRequested)
+                {
+                    Show(null, Texts.CannotReadCounts(error.Message));
+                }
+
+                return stop.IsCancellationRequested;
+            }
+        }
+
+        if (!stop.IsCancellationRequested)
+        {
+            await ShowPhotoAsync(index, stop, hint);
+        }
+
+        return true;
     }
 
     /// <summary>Goes some photos forward or back. Before the last photo is visible, it does nothing.</summary>
@@ -282,7 +349,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
         else
         {
-            await ShowAgainAsync(changed);
+            await ShowAgainAsync(changed, Texts.UndoPhotoIsGone);
         }
 
         // The user sees each change. If the photo cannot show because its disk is gone, they can undo later.
@@ -296,6 +363,8 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     {
         _work.Cancel();
         _work.Dispose();
+        _wait.Cancel();
+        _wait.Dispose();
         Picture?.Dispose();
         service.Dispose();
     }
@@ -303,14 +372,109 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private static bool IsExpected(Exception error) =>
         error is IOException or UnauthorizedAccessException or OperationCanceledException;
 
+    // The user closed the window, and this also closed the database.
+    private static bool IsClosed(Exception error, CancellationToken stop) =>
+        stop.IsCancellationRequested && error is InvalidOperationException;
+
+    /// <summary>
+    /// The place of the first photo that is not finished. If all are finished, it is the first photo, with a
+    /// message.
+    /// </summary>
+    private static (int Index, string? Hint) FirstNotFinished(
+        IReadOnlyList<Photo> all, IReadOnlySet<Photo> finished, string? visit)
+    {
+        (int Index, Photo Item)[] photos =
+            [.. all.Index().Where(photo => visit is null || photo.Item.VisitFolder == visit)];
+        foreach ((int index, Photo photo) in photos)
+        {
+            if (!finished.Contains(photo))
+            {
+                return (index, null);
+            }
+        }
+
+        // Without a photo, the visit folder is gone since the user saw "My work".
+        return photos.Length == 0
+            ? (0, null)
+            : (photos[0].Index, visit is null ? Texts.AllAreFinished : Texts.VisitIsFinished);
+    }
+
     /// <summary>The place of a photo in the open camera folder, or -1.</summary>
     private int IndexOf(Photo photo)
     {
-        IReadOnlyList<Photo> photos = _folder!.Photos;
+        IReadOnlyList<Photo> photos = _folder?.Photos ?? [];
         return Enumerable.Range(0, photos.Count).FirstOrDefault(index => photo.IsSameAs(photos[index]), -1);
     }
 
-    private async Task ShowAgainAsync(Photo photo)
+    private async Task OpenWorkAsync(string path)
+    {
+        if (!await LeavePhotoAsync())
+        {
+            return;
+        }
+
+        Photo? from = Photo;
+        CancellationToken stop = StartWork();
+        if (!await OpenFoldersAsync(path, waitsFor: null, () => OpenWorkAsync(path), stop))
+        {
+            return;
+        }
+
+        Show(null, Texts.FindingPhotos);
+        try
+        {
+            IReadOnlyList<WorkRow> work = WorkRow.Of(await service.FindWorkAsync(path, stop));
+            if (!stop.IsCancellationRequested)
+            {
+                FirstRow = work.FirstOrDefault(row => row.Camera == from?.CameraFolder && row.Visit == from.VisitFolder)
+                    ?? work.FirstOrDefault(row => row.HasPhotos && !row.IsFinished)
+                    ?? work[0];
+                AllWork = Texts.Finished(
+                    work.Where(row => row.IsCamera).Sum(row => row.Finished),
+                    work.Where(row => row.IsCamera).Sum(row => row.Photos));
+                Show(null, message: null, work: work);
+            }
+        }
+        catch (Exception error) when (IsExpected(error) || IsClosed(error, stop))
+        {
+            if (!stop.IsCancellationRequested && await service.IsFolderThereAsync(path))
+            {
+                // The app finds the photos, so this is an error of the database.
+                Show(null, Texts.CannotReadCounts(error.Message));
+                return;
+            }
+
+            await ShowErrorAsync(error, "", waitsFor: null, () => OpenWorkAsync(path), stop);
+        }
+    }
+
+    // Finds the camera folders of a photo root. It gives false if there are none, or after an error.
+    private async Task<bool> OpenFoldersAsync(string path, Photo? waitsFor, Func<Task> again, CancellationToken stop)
+    {
+        PhotoRoot = path;
+        CameraFolders = [];
+        Show(null, message: null);
+        try
+        {
+            IReadOnlyList<string> folders = await service.FindCameraFoldersAsync(path, stop);
+            if (stop.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            CameraFolders = folders;
+            Show(null, message: folders.Count == 0 ? Texts.NoCameraFolders : null);
+            return folders.Count > 0;
+        }
+        catch (Exception error) when (IsExpected(error))
+        {
+            await ShowErrorAsync(error, "", waitsFor, again, stop);
+            return false;
+        }
+    }
+
+    // Shows a photo of the open camera folder, of another one, or of another photo root.
+    private async Task ShowAgainAsync(Photo photo, string isGone)
     {
         if (IndexOf(photo) is >= 0 and int index)
         {
@@ -318,19 +482,22 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             return;
         }
 
-        if (PhotoRoot != photo.PhotoRoot)
+        if (PhotoRoot != photo.PhotoRoot || CameraFolders.Count == 0)
         {
-            await OpenPhotoRootAsync(photo.PhotoRoot);
+            if (!await LeavePhotoAsync()
+                || !await OpenFoldersAsync(
+                    photo.PhotoRoot, photo, () => ShowAgainAsync(photo, isGone), StartWork()))
+            {
+                return;
+            }
         }
 
-        if (PhotoRoot == photo.PhotoRoot)
-        {
-            await OpenCameraFolderAsync(photo.CameraFolder, photo);
-        }
+        await OpenCameraFolderAsync(photo.CameraFolder, start: photo, startIsGone: isGone);
     }
 
     private async Task GoToAsync(int index)
     {
+        StopWaiting();
         CancellationToken stop = _work.Token;
         if (await LeavePhotoAsync() && !stop.IsCancellationRequested)
         {
@@ -351,7 +518,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             return stop.IsCancellationRequested ? null : result;
         }
         catch (Exception error) when (
-            IsExpected(error) || (stop.IsCancellationRequested && error is InvalidOperationException))
+            IsExpected(error) || IsClosed(error, stop))
         {
             Count.Hint = Texts.CannotReadCounts(error.Message);
             return null;
@@ -384,13 +551,47 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     private CancellationToken StartWork()
     {
+        StopWaiting();
         _work.Cancel();
         _work.Dispose();
         _work = new CancellationTokenSource();
         IsBusy = true;
         _folder = null;
-        Notice = null;
+        Notice = CopyNotice;
         return _work.Token;
+    }
+
+    private void StopWaiting()
+    {
+        _wait.Cancel();
+        _wait.Dispose();
+        _wait = new CancellationTokenSource();
+        _waitsFor = null;
+    }
+
+    // Looks at the disk again and again. An action of the user that opens or shows something ends this.
+    private async void TryAgainWhenBack(Func<Task<bool>> isBack, Func<Task> again, Photo? waitsFor)
+    {
+        StopWaiting();
+        _waitsFor = waitsFor;
+        CancellationToken stop = _wait.Token;
+        do
+        {
+            try
+            {
+                await Task.Delay(_betweenLooksAtDisk, stop);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+        while (!await isBack());
+
+        if (!stop.IsCancellationRequested)
+        {
+            await again();
+        }
     }
 
     // The folders, the name and the picture change together, so that the texts are always those of the
@@ -398,13 +599,15 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private async Task ShowPhotoAsync(int index, CancellationToken stop, string? hint = null)
     {
         Photo photo = _folder!.Photos[index];
+        // This and the picture need their time together, and not one after the other.
+        Task<string?> lastPhoto = SaveLastPhotoAsync(photo);
         PhotoCount count;
         try
         {
             count = await service.ReadCountAsync(photo);
         }
         catch (Exception error) when (
-            stop.IsCancellationRequested && (error is InvalidOperationException || IsExpected(error)))
+            IsClosed(error, stop) || (stop.IsCancellationRequested && IsExpected(error)))
         {
             // The window is closed, and the database too. Or the user opened another folder.
             return;
@@ -428,9 +631,15 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         {
             // Without its disk, the photo is possibly good.
             canMark = await service.IsPhotoThereAsync(photo);
-            message = canMark ? Texts.CannotReadPhoto(error.Message) : Texts.CannotRead(error.Message);
+            message = canMark
+                ? Texts.CannotReadPhoto(error.Message)
+                : await service.IsFolderThereAsync(photo.PhotoRoot)
+                    ? Texts.CannotRead(error.Message)
+                    : Texts.DiskIsGone(photo.PhotoRoot);
         }
 
+        // The user sees a photo only when a restart also opens it.
+        string? lastPhotoError = await lastPhoto;
         if (stop.IsCancellationRequested)
         {
             picture?.Dispose();
@@ -438,15 +647,41 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
 
         _index = index;
-        string hints = string.Join('\n', new[] { hint, _leftNotFinished }.OfType<string>());
+        string hints = string.Join('\n', new[] { hint, _leftNotFinished, lastPhotoError }.OfType<string>());
         _leftNotFinished = null;
         Show(photo, message, picture, count, canMark, hints.Length > 0 ? hints : null);
         IsBusy = false;
+        if (!canMark)
+        {
+            TryAgainWhenBack(() => service.IsPhotoThereAsync(photo), () => GoToAsync(index), photo);
+        }
     }
 
-    private static string? NoticeOf(CameraFolder folder)
+    // Gives a message if the app cannot save the photo. The user can count, so this does not stop them.
+    private async Task<string?> SaveLastPhotoAsync(Photo photo)
+    {
+        CancellationToken stop = _work.Token;
+        try
+        {
+            await service.SaveLastPhotoAsync(photo);
+            return null;
+        }
+        catch (Exception error) when (IsExpected(error) || IsClosed(error, stop))
+        {
+            return Texts.LastPhotoIsNotSaved(error.Message);
+        }
+    }
+
+    private string? CopyNotice => service.CopyError is { } reason ? Texts.NoCopy(reason) : null;
+
+    private string? NoticeOf(CameraFolder folder)
     {
         List<string> notices = [];
+        if (CopyNotice is { } noCopy)
+        {
+            notices.Add(noCopy);
+        }
+
         if (folder.OutsideVisitFolders > 0)
         {
             notices.Add(Texts.OutsideVisitFolders(folder.OutsideVisitFolders));
@@ -497,11 +732,23 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
     }
 
-    private void ShowError(Exception error, CancellationToken stop)
+    // Shows an error of the photo root or of a camera folder in it. If the folder is not there, the app
+    // tries again when it is back.
+    private async Task ShowErrorAsync(
+        Exception error, string cameraFolder, Photo? waitsFor, Func<Task> again, CancellationToken stop)
     {
-        if (!stop.IsCancellationRequested)
+        string root = PhotoRoot!;
+        bool isThere = await service.IsFolderThereAsync(root, cameraFolder);
+        bool isDiskThere = isThere || await service.IsFolderThereAsync(root);
+        if (stop.IsCancellationRequested)
         {
-            Show(null, Texts.CannotRead(error.Message));
+            return;
+        }
+
+        Show(null, isDiskThere ? Texts.CannotRead(error.Message) : Texts.DiskIsGone(root));
+        if (!isThere)
+        {
+            TryAgainWhenBack(() => service.IsFolderThereAsync(root, cameraFolder), again, waitsFor);
         }
     }
 
@@ -511,9 +758,13 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         Bitmap? picture = null,
         PhotoCount? count = null,
         bool canMark = false,
-        string? hint = null)
+        string? hint = null,
+        IReadOnlyList<WorkRow>? work = null,
+        Photo? last = null)
     {
         Bitmap? old = Picture;
+        Work = work;
+        LastPhoto = last;
         Photo = photo;
         Message = message;
         Picture = picture;

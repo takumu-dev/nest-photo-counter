@@ -52,6 +52,21 @@ internal static class Texts
     public const string NothingToUndo = "There is no change to undo since the start of the app.";
     public const string OthersAreFinished = "All other photos of this camera folder are finished.";
     public const string AllAreFinished = "All photos of this camera folder are finished.";
+    public const string VisitIsFinished = "All photos of this visit folder are finished.";
+    public const string MyWork = "My work";
+    public const string MyWorkKey = "F2";
+    public const string MyWorkHelp = "Click a camera or a visit, or use the arrow keys and Enter.";
+    public const string AllCameras = "All cameras";
+    public const string FinishedMark = "✓";
+    public const string FolderIsEmpty = "No photos";
+    public const string FolderIsNotReadable = "The app cannot open this folder";
+    public const string FindingPhotos = "Finding the photos…";
+    public const string AreYou = "Are you this observer?";
+    public const string NameIsSaved = "The app saves this name with each count.";
+    public const string LastPhoto = "Last photo";
+    public const string PhotoFolder = "Photo folder";
+    public const string Continue = "Yes, continue at the last photo";
+    public const string LastPhotoIsGone = "The last photo is not in this camera folder now.";
 
     public const string UndoPhotoIsGone =
         "The last change belongs to a photo that is not in this camera folder now. The app cannot undo it.";
@@ -66,7 +81,6 @@ internal static class Texts
 
     public const string Start = "Select the folder that contains the camera folders.";
     public const string NoCameraFolders = "This folder contains no camera folders. Select the folder above them.";
-    public const string SelectCamera = "Select a camera folder at the top.";
     public const string NoPhotos = "The visit folders of this camera folder contain no JPEG photos.";
     public const string OpeningDatabase = "Opening the saved counts…";
 
@@ -87,6 +101,19 @@ internal static class Texts
     public static string Reading(int count) => $"Reading the photos: {count}";
 
     public static string Position(int number, int count) => $"{number} of {count}";
+
+    public static string Finished(int count, int all) => $"{count} of {all} finished";
+
+    public static string DiskIsGone(string folder) =>
+        "The disk with the photos is not connected. The app keeps all saved counts. Connect the disk again, and the "
+        + $"app continues.\n\nPhoto folder: {folder}";
+
+    public static string LastPhotoIsNotSaved(string reason) =>
+        $"The app cannot save which photo is open. After a restart, it opens at an earlier photo.\n{reason}";
+
+    public static string NoCopy(string reason) =>
+        "The app made no copy of the saved counts at this start. You can count. Make sure that the disk of this "
+        + $"computer has free space.\n{reason}";
 
     public static string OutsideVisitFolders(int count) =>
         $"Photos that are in no visit folder: {count}. The app does not show them.";

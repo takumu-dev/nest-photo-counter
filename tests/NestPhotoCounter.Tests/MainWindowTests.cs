@@ -180,10 +180,10 @@ public sealed class MainWindowTests : WindowTest
         Directory.Delete(Root.Folder, recursive: true);
 
         Find<ComboBox>("CameraFolders").SelectedItem = Camera;
-        await WaitForAsync(() => Text("Message")?.Contains("disk is connected", StringComparison.Ordinal) == true);
+        await WaitForAsync(() => Text("Message") == Texts.DiskIsGone(Root.Folder));
 
         await Window.OpenPhotoRootAsync(Root.Folder);
-        Assert.Contains("disk is connected", Text("Message"), StringComparison.Ordinal);
+        Assert.Equal(Texts.DiskIsGone(Root.Folder), Text("Message"));
         Assert.Equal(0, Find<ComboBox>("CameraFolders").ItemCount);
     }
 

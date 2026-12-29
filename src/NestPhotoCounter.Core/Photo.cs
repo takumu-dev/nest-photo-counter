@@ -3,9 +3,10 @@ namespace NestPhotoCounter.Core;
 /// <summary>One photo of a nest camera.</summary>
 public sealed class Photo
 {
-    internal Photo(string file, string photoRoot, string cameraFolder, string visitFolder, string path)
+    internal Photo(string photoRoot, string cameraFolder, string visitFolder, string path)
     {
-        File = file;
+        File = System.IO.Path.Combine(
+            photoRoot, cameraFolder, visitFolder, path.Replace('/', System.IO.Path.DirectorySeparatorChar));
         PhotoRoot = photoRoot;
         CameraFolder = cameraFolder;
         VisitFolder = visitFolder;
@@ -29,6 +30,9 @@ public sealed class Photo
 
     /// <summary>The full path. Only the photo library uses it, so that no other part can open a photo.</summary>
     internal string File { get; }
+
+    /// <summary>The same photo below another photo root. It has no camera time.</summary>
+    public Photo InPhotoRoot(string photoRoot) => new(photoRoot, CameraFolder, VisitFolder, Path);
 
     /// <summary>True for the same file, also after the user opened the camera folder again.</summary>
     public bool IsSameAs(Photo? other) => other?.File == File;

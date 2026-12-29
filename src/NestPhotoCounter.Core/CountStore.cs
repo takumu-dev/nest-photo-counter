@@ -19,6 +19,7 @@ internal sealed class CountStore : IDisposable
     private readonly TimeProvider _clock;
     private readonly IReadOnlyList<string> _migrations;
     private readonly SqliteConnection _connection;
+    private readonly DatabaseCopies _copies;
 
     public CountStore(string folder, TimeProvider clock, IReadOnlyList<string> migrations)
     {
@@ -26,18 +27,31 @@ internal sealed class CountStore : IDisposable
         _clock = clock;
         _migrations = migrations;
         DatabaseFile = Path.Combine(folder, $"{SampleSeason.DatabaseName}.sqlite");
-        CopyFolder = Path.Combine(folder, "copies");
+        _copies = new DatabaseCopies(Path.Combine(folder, "copies"), clock);
         // The timeout is the time in seconds that a second start waits. An app that closes at this
         // moment thus does not cause a message.
         _connection = Connect(DatabaseFile, timeout: 1);
     }
 
+    internal static SqliteConnection Connect(string file, int timeout) =>
+        new(new SqliteConnectionStringBuilder
+        {
+            DataSource = file,
+            DefaultTimeout = timeout,
+            ForeignKeys = true,
+            // A pool would keep the file open after the end.
+            Pooling = false,
+        }.ToString());
+
     public string Folder { get; }
 
     public string DatabaseFile { get; }
 
-    /// <summary>The folder with the copies from before each migration.</summary>
-    public string CopyFolder { get; }
+    /// <summary>The folder with the copies of the last starts and from before each migration.</summary>
+    public string CopyFolder => _copies.Folder;
+
+    /// <summary>The reason why there is no copy of this start, or null.</summary>
+    public string? CopyError { get; private set; }
 
     /// <summary>The open database. Only the tests use it.</summary>
     internal SqliteConnection Connection => _connection;
@@ -88,6 +102,23 @@ internal sealed class CountStore : IDisposable
         }
     }
 
+    /// <summary>Saves the photo that is on the screen, for the next start of the app.</summary>
+    public void SaveLastPhoto(Photo photo, Observer observer)
+    {
+        lock (_oneAtATime)
+        {
+            WithDiskErrors(() => ReplaceLastPhoto(photo, observer));
+        }
+    }
+
+    public Photo? ReadLastPhoto(Observer observer)
+    {
+        lock (_oneAtATime)
+        {
+            return WithDiskErrors(() => FindLastPhoto(observer));
+        }
+    }
+
     public void Dispose()
     {
         lock (_oneAtATime)
@@ -95,16 +126,6 @@ internal sealed class CountStore : IDisposable
             _connection.Dispose();
         }
     }
-
-    private static SqliteConnection Connect(string file, int timeout) =>
-        new(new SqliteConnectionStringBuilder
-        {
-            DataSource = file,
-            DefaultTimeout = timeout,
-            ForeignKeys = true,
-            // A pool would keep the file open after the end.
-            Pooling = false,
-        }.ToString());
 
     // The screens know only the errors of a disk. They have no part of the database library.
     private static T WithDiskErrors<T>(Func<T> action)
@@ -152,6 +173,11 @@ internal sealed class CountStore : IDisposable
             }
 
             Execute("PRAGMA synchronous = FULL");
+            if (step > 0)
+            {
+                Copy((int)step);
+            }
+
             if (step < _migrations.Count)
             {
                 Migrate((int)step);
@@ -167,11 +193,6 @@ internal sealed class CountStore : IDisposable
 
     private void Migrate(int step)
     {
-        if (step > 0)
-        {
-            Copy(step);
-        }
-
         using SqliteTransaction transaction = _connection.BeginTransaction();
         foreach (string migration in _migrations.Skip(step))
         {
@@ -184,20 +205,28 @@ internal sealed class CountStore : IDisposable
 
     private void Copy(int step)
     {
-        Directory.CreateDirectory(CopyFolder);
-        string name = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{SampleSeason.DatabaseName}_step-{step}_{_clock.GetUtcNow():yyyy-MM-dd_HH-mm-ss}.sqlite");
-        // After a power failure, a copy that is not complete does not look like a good one.
-        string incomplete = Path.Combine(CopyFolder, $"{name}.incomplete");
-        File.Delete(incomplete);
-        using (SqliteConnection copy = Connect(incomplete, timeout: 1))
+        // Without this check, the copies of a damaged database replace the good ones, one at each start.
+        if (Ask("PRAGMA quick_check(1)") is not "ok" and string damage)
         {
-            copy.Open();
-            _connection.BackupDatabase(copy);
+            throw new IOException($"The database is damaged: {damage}");
         }
 
-        File.Move(incomplete, Path.Combine(CopyFolder, name), overwrite: true);
+        if (step < _migrations.Count)
+        {
+            // There is no migration without a copy.
+            _copies.MakeOfStep(_connection, step);
+            return;
+        }
+
+        try
+        {
+            _copies.MakeOfStart(_connection);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            // The database is good, so the user can count. They get the reason.
+            CopyError = error.Message;
+        }
     }
 
     private HashSet<(string VisitFolder, string Path)> ReadFinished(string cameraFolder, Observer observer)
@@ -318,6 +347,34 @@ internal sealed class CountStore : IDisposable
 
         transaction.Commit();
         return true;
+    }
+
+    private bool ReplaceLastPhoto(Photo photo, Observer observer)
+    {
+        Execute(
+            """
+            INSERT OR REPLACE INTO last_use
+                (id, observer_id, count_type, photo_root, camera_folder, visit_folder, path)
+            VALUES (1, $observer, $type, $root, $camera, $visit, $path)
+            """,
+            ("$observer", Bytes(observer.Id)),
+            ("$type", FirstCount),
+            ("$root", photo.PhotoRoot),
+            ("$camera", photo.CameraFolder),
+            ("$visit", photo.VisitFolder),
+            ("$path", photo.Path));
+        return true;
+    }
+
+    private Photo? FindLastPhoto(Observer observer)
+    {
+        using SqliteCommand command = Command(
+            "SELECT photo_root, camera_folder, visit_folder, path FROM last_use WHERE observer_id = $observer",
+            ("$observer", Bytes(observer.Id)));
+        using SqliteDataReader reader = command.ExecuteReader();
+        return reader.Read()
+            ? new Photo(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3))
+            : null;
     }
 
     private void Execute(string sql, params ReadOnlySpan<(string Name, object? Value)> values)

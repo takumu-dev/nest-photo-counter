@@ -25,7 +25,7 @@ internal sealed partial class MainWindow : Window
     private Key? _downKey;
     private bool _hasOpenedNote;
 
-    // The app changes the selected camera folder itself after an undo.
+    // The app selects the camera folder of the visible photo itself.
     private bool _isSelectingCamera;
     private bool _isLarger;
 
@@ -54,8 +54,7 @@ internal sealed partial class MainWindow : Window
             Note.IsUndoEnabled = false;
             Note.IsUndoEnabled = true;
         };
-        // Each new photo shows complete, so that no bird at its side is missed.
-        _model.PropertyChanged += (_, _) => SetLarger(false);
+        _model.PropertyChanged += (_, _) => OnModelChanged();
         PhotoArea.PointerMoved += OnPhotoPointerMoved;
         // A long error message makes the list of lines smaller.
         LinesArea.SizeChanged += (_, _) => ShowSelectedLine();
@@ -113,6 +112,28 @@ internal sealed partial class MainWindow : Window
     private bool KeysArePhotoKeys() =>
         _model.HasPhotos && !CameraFolders.IsDropDownOpen && FocusManager?.GetFocusedElement() is not TextBox;
 
+    private void OnModelChanged()
+    {
+        // Each new photo shows complete, so that no bird at its side is missed.
+        SetLarger(false);
+        // While the app opens a folder, the list keeps the folder that the user selected.
+        if (_model.HasPhotos || _model.Work is not null)
+        {
+            _isSelectingCamera = true;
+            CameraFolders.SelectedItem = _model.Photo?.CameraFolder;
+            _isSelectingCamera = false;
+        }
+
+        if (_model.Work is not null)
+        {
+            Work.SelectedItem = _model.FirstRow;
+            Work.ScrollIntoView(Work.SelectedIndex);
+            // A new line has no control before the next layout of the window.
+            UpdateLayout();
+            Work.ContainerFromIndex(Work.SelectedIndex)?.Focus();
+        }
+    }
+
     private bool IsUndo(KeyEventArgs e) =>
         e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control }
         && _model.HasPhotos && !CameraFolders.IsDropDownOpen && !Note.IsFocused;
@@ -148,6 +169,26 @@ internal sealed partial class MainWindow : Window
         {
             // One press marks one photo, or undoes one change. If not, a key that stays down changes many
             // photos that the user did not look at. The key that opens the note is not a text for it.
+            e.Handled = true;
+        }
+        else if (e is { Key: Key.F2, KeyModifiers: KeyModifiers.None })
+        {
+            if (!isRepeated)
+            {
+                ShowWork();
+            }
+
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && _model.LastPhoto is not null
+            && FocusManager?.GetFocusedElement() is not Button)
+        {
+            ContinueAtLastPhoto();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter && Work.IsKeyboardFocusWithin && Work.SelectedItem is WorkRow row)
+        {
+            Open(row);
             e.Handled = true;
         }
         else if (IsUndo(e))
@@ -284,15 +325,17 @@ internal sealed partial class MainWindow : Window
 
     private async void UndoChange()
     {
-        object? selected = CameraFolders.SelectedItem;
         await _model.UndoAsync();
-        // The user can select another camera folder while the app reads the photos.
-        if (CameraFolders.SelectedItem is null || CameraFolders.SelectedItem == selected)
-        {
-            _isSelectingCamera = true;
-            CameraFolders.SelectedItem = _model.Photo?.CameraFolder;
-            _isSelectingCamera = false;
-        }
+    }
+
+    private async void ShowWork() => await _model.ShowWorkAsync();
+
+    private async void ContinueAtLastPhoto() => await _model.ContinueAsync();
+
+    private async void Open(WorkRow row)
+    {
+        GiveKeysToPhoto();
+        await _model.OpenCameraFolderAsync(row.Camera, row.Visit);
     }
 
     private void SetLarger(bool isLarger)
@@ -378,6 +421,18 @@ internal sealed partial class MainWindow : Window
                 // The user can then select the same folder again.
                 CameraFolders.SelectedItem = null;
             }
+        }
+    }
+
+    private void OnContinue(object? sender, RoutedEventArgs e) => ContinueAtLastPhoto();
+
+    private void OnMyWork(object? sender, RoutedEventArgs e) => ShowWork();
+
+    private void OnWorkTapped(object? sender, TappedEventArgs e)
+    {
+        if (e.Source is Control { DataContext: WorkRow row })
+        {
+            Open(row);
         }
     }
 

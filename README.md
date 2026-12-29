@@ -5,7 +5,8 @@ Ubuntu 24.04, needs no network, and never changes a photo.
 
 There is no release yet. The app can show the photos of a camera in the order of their time, and
 count the birds of a photo with the keyboard. It can also mark a photo as "No birds" or "Not clear",
-save a note, and undo the last changes. The species and the observer are samples. The
+save a note, and undo the last changes. It shows how many photos are finished, and continues at the
+last photo after a restart. The species and the observer are samples. The
 [specification](docs/specs/photo-counter-v1.md) describes the full app.
 
 ## Use the app
@@ -18,9 +19,18 @@ save a note, and undo the last changes. The species and the observer are samples
      stick with the format FAT32 cannot mark a file as a program, and Ubuntu then says "There is no
      app installed for “Executable” files".
 2. Select the folder that contains the camera folders.
-3. Select a camera folder. The app shows the photos of all visit folders, sorted by the time of the
-   camera. A photo without a time comes last.
-4. Go to the next photo with the right arrow or the space bar, and back with the left arrow.
+3. The app shows "My work": the finished photos of each camera folder and each visit folder. Select
+   one with a click, or with the arrow keys and `Enter`. It opens at its first photo that is not
+   finished. The photos are in the order of the camera time. A photo without a time comes last.
+4. Go to the next photo with the right arrow or the space bar, and back with the left arrow. `F2`
+   shows "My work" again.
+
+When you start the app again, it shows your name and the last photo. Press `Enter` if the name is
+correct, and the app continues at this photo. This is also the case after a power failure.
+
+You can remove the disk with the photos during the work. The app keeps the counts and says that the
+disk is not connected. Connect the disk again, and the app continues. If the disk now has another
+letter or place, select the photo folder again.
 
 ### Count a photo
 
@@ -54,6 +64,15 @@ of the app. A new version of the app thus finds them again:
 
 - **Windows:** `%LOCALAPPDATA%\nest-photo-counter`
 - **Ubuntu:** `~/.local/share/nest-photo-counter`
+
+At each start, the app also makes a copy of the counts in the folder `copies` in that place. It
+keeps the last 10 copies. To go back to a copy:
+
+1. Close the app.
+2. Move `sample-season.sqlite` to a different folder. If there is a file with the same name and
+   `-wal` at its end, move it too.
+3. Copy the file from `copies` to the place of the old file, and give it the name
+   `sample-season.sqlite`.
 
 ### Folders
 

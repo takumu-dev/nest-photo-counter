@@ -72,6 +72,16 @@ public abstract class WindowTest : IAsyncDisposable
         await WaitForAsync(() => Text("CameraFolder") == camera);
     }
 
+    /// <summary>Starts the app again, and confirms the name. The last photo then shows.</summary>
+    private protected async Task RestartAndContinueAsync()
+    {
+        Restart();
+        Window.Show();
+        await Window.Started;
+        Press(PhysicalKey.Enter);
+        await WaitForAsync(() => Find<Image>("Picture").Source is not null);
+    }
+
     private protected T Find<T>(string name)
         where T : Control =>
         Window.FindControl<T>(name) ?? throw new InvalidOperationException($"The window has no {name}.");
@@ -155,9 +165,13 @@ public abstract class WindowTest : IAsyncDisposable
         ];
     }
 
-    private protected Button SpeciesButton(string name) =>
-        Find<ItemsControl>("SpeciesKeys").GetVisualDescendants().OfType<Button>()
+    private protected Button SpeciesButton(string name)
+    {
+        // The buttons do not exist before the first layout with a photo.
+        Window.UpdateLayout();
+        return Find<ItemsControl>("SpeciesKeys").GetVisualDescendants().OfType<Button>()
             .Single(button => button.DataContext is Species species && species.Name == name);
+    }
 
     private protected bool IsNotSaved() => Text("SaveState")?.StartsWith("Not saved", StringComparison.Ordinal) == true;
 

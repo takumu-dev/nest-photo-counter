@@ -52,6 +52,35 @@ This command draws photos of three megapixels with the time of a camera, for a t
 dotnet run --project tests/NestPhotoCounter.TestPhotos -- new-folder
 ```
 
+## Power failure test
+
+A virtual computer runs the app without a screen and counts as fast as it can. The test stops it
+hard at a random moment, starts it again, and compares all counts with the changes that the app
+marked as "Saved". The virtual disk has a cache, and each stop loses the data in it that the app did
+not flush. Run this test after a change to the way that the app saves, copies or opens the database.
+
+You need Linux with KVM and QEMU, a raw image of an Ubuntu 24.04 system, and the kernel and the
+initrd of that system. The test does not change the image. Make the test program and two more
+images:
+
+```sh
+dotnet restore --locked-mode
+dotnet publish tests/NestPhotoCounter.PowerFailure --no-restore --configuration Release --runtime linux-x64 --self-contained --output app
+cp tests/NestPhotoCounter.PowerFailure/run.sh app
+app/power-failure-guest photos app/photos
+truncate --size 260M app.img && mkfs.ext4 -d app app.img
+truncate --size 64M data.img && mkfs.ext4 data.img
+```
+
+Then start the test. 200 stops need approximately 15 minutes:
+
+```sh
+python tools/power_failure.py --system system.img --kernel vmlinuz --initrd initrd.img --app app.img --data data.img
+```
+
+With `--mode unsafe --stops 10`, SQLite does not wait for the disk. The test must then find lost
+counts. This shows that the test can find them.
+
 ## Packages
 
 ```sh

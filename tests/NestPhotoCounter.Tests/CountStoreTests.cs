@@ -117,7 +117,7 @@ public sealed class CountStoreTests : IDisposable
     [Fact]
     public async Task The_database_has_the_time_of_the_last_change()
     {
-        FixedClock clock = new(new(2026, 6, 14, 12, 30, 5, TimeSpan.FromHours(2)));
+        FixedClock clock = new() { Now = new(2026, 6, 14, 12, 30, 5, TimeSpan.FromHours(2)) };
         AppService service = Track(new(_root.DataFolder, clock, Migrations.All));
         await service.OpenDatabaseAsync();
         Photo photo = await PhotoAsync(service);
@@ -202,9 +202,8 @@ public sealed class CountStoreTests : IDisposable
     {
         AppService old = await StartAsync();
         await old.SaveCountAsync(await PhotoAsync(old), CountOf(old, adults: 7));
-        // A new database, or one that needs no migration, needs no copy.
+        // A new database has nothing to copy.
         old.Dispose();
-        (await StartAsync()).Dispose();
         Assert.False(Directory.Exists(old.Store.CopyFolder));
 
         AppService service = await StartAsync([.. Migrations.All, "ALTER TABLE photo ADD COLUMN size INTEGER"]);
@@ -412,11 +411,4 @@ public sealed class CountStoreTests : IDisposable
     private async Task<Photo> PhotoAsync(AppService service, string camera = Camera, int index = 0) =>
         (await service.OpenCameraFolderAsync(_root.Folder, camera, null, TestContext.Current.CancellationToken))
             .Photos[index];
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
-    }
 }

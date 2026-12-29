@@ -100,7 +100,7 @@ What the app does in special cases:
 | The same fingerprints are in a folder with a new name, and the old folder is gone | The app shows both names and asks if the folder was renamed. After "yes", the counts move to the new name. |
 | The same fingerprint is two times in one photo root | The app shows both paths. The user selects the one to count. The other one gets no CSV line. If the other one already has a count, the count moves to the selected one. If both have different counts, the app shows both and the user selects one. |
 | The file is damaged and the app cannot show it | The app shows a message in place of the photo. The user can mark it "Not clear", write a note, or go to the next photo. It is finished when it is "Not clear". It cannot have counts or be "No birds". |
-| The disk is removed during the work | The app keeps all saved counts, tells the user and waits until the disk is back. |
+| The disk is removed during the work | The app keeps all saved counts, tells the user and continues by itself when the disk is back. The user can still count the photo that is on the screen. If the disk then has another letter or place, the user selects the photo root again, and the app continues at the same photo. |
 | The fingerprint of a photo with a count changed | The app keeps the count and lists the photo. The combine report shows it too. |
 
 ### 5.2 Counting
@@ -141,6 +141,7 @@ A photo has one of these states:
 | Left arrow | Previous photo. |
 | `N` | Next photo that is not finished. After the last photo, the search continues at the first one. |
 | `Z` | Make the photo larger, or go back. The mouse, or `Shift` with an arrow key, moves the visible part. The next photo shows complete. |
+| `F2` | Show "My work" with the progress. |
 | `Ctrl` and `Z` | Undo the last change, also in an earlier photo. The app then shows that photo. |
 
 - The data manager gives each species a key: a digit from 1 to 9, or a letter that is not in the table. "Unknown bird" starts with the key `X`. Two active species cannot have the same key.
@@ -230,7 +231,8 @@ The names on this copy show which photos are check photos. Thus the app refuses 
 - Each change is one transaction in the database on the internal disk of the computer.
 - The app shows "Saved" only after the transaction is complete. Before that, it shows "Saving".
 - If a save fails, for example because the disk is full, the app says so, keeps the change on the screen and does not go to the next photo.
-- The app saves the last observer, count type, visit folder and photo. After a start, it opens at this photo, after the user confirms the name.
+- The app saves the last observer, count type, photo root, visit folder and photo before it shows the photo. After a start, it opens at this photo, after the user confirms the name.
+- "My work" shows the number of finished photos and of all photos for each camera folder and each visit folder. Only photos that are on the disk now are in these numbers. A camera folder or a visit folder opens at its first photo that is not finished.
 
 ### 5.9 Results file
 
@@ -312,7 +314,9 @@ One line for each species line. One line for each photo with "No birds" or "Not 
 
 ### 5.13 Backup
 
-- At each start, the app makes a copy of the database and keeps the last 10 copies.
+- At each start, the app checks the database, makes a copy of it and keeps the last 10 copies. The copies are in the folder `copies` next to the database. If the database is damaged, the app says so, makes no copy and removes no copy.
+- The names of the copies have a number, because the clock of a computer can be wrong after a power failure. The copy from before a change of the tables stays in addition to the 10 copies.
+- If the app cannot make the copy, for example because the disk is full, the user can count and gets a notice.
 - On the main computer, "Save full backup" writes one file with the database and the season file. "Restore" first makes a copy of the current state.
 - A backup contains no photos. The app says this.
 
@@ -391,8 +395,7 @@ No module except the photo library gets a path to a photo file for opening. This
 | `combined_result`, `combined_line` | the same fields as `result` and `species_line`, for one result set, with the path and the fingerprint of the photo |
 | `combined_visit` | camera folder, visit folder, the time correction of each result set (both differences and the start), the selected correction |
 | `correction` | computer number, wrong observer, correct observer, camera folder, visit folder, count type |
-| `position` | the last photo for each observer, count type, camera folder and visit folder |
-| `last_use` | the last observer, count type, camera folder, visit folder and photo |
+| `last_use` | the last observer, count type, photo root, camera folder, visit folder and photo |
 
 - The changes for undo are in the memory and not in the database, because undo works only since the start of the app. A change that is not saved, for example because the disk is full, can then be undone too.
 - The combined results are in separate tables, so an undo of a combine cannot change the counts of this computer.
@@ -510,6 +513,9 @@ These points are our choices. The client can change them when they try the step:
 | 7 | `N` after the last photo | The search continues at the first photo | 2 |
 | 8 | A larger photo, and then the next photo | The next photo shows complete, so that no bird at its side is missed | 2 |
 | 9 | "No birds" for a photo that the app cannot show | Not possible, because nobody saw the photo | 2 |
+| 10 | A camera folder or a visit folder that the user opens | It opens at the first photo that is not finished, and not at the photo that was open there before | 2 |
+| 11 | The numbers of the progress | They contain only the photos that are on the disk now | 2 |
+| 12 | A copy of the database is not possible | The user can count and gets a notice | 2 |
 
 ## 13. Risks
 

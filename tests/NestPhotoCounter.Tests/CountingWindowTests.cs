@@ -31,8 +31,7 @@ public sealed class CountingWindowTests : WindowTest
         Assert.Equal(lines, Lines());
         await WaitForSavedAsync();
 
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal(lines, Lines());
         Assert.Equal(Texts.Saved, Text("SaveState"));
     }
@@ -136,8 +135,7 @@ public sealed class CountingWindowTests : WindowTest
         Press(PhysicalKey.Delete);
         await WaitForSavedAsync();
 
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal([$"{Stork}: _ _ _"], Lines());
     }
 
@@ -319,8 +317,7 @@ public sealed class CountingWindowTests : WindowTest
         gate.Release(2);
         await WaitForAsync(() => !Window.IsVisible);
 
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal([$"{Stork}: 1 _ _"], Lines());
     }
 
@@ -457,8 +454,7 @@ public sealed class CountingWindowTests : WindowTest
         Click(adults);
         Window.KeyTextInput("7");
         await WaitForSavedAsync();
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal([$"{Stork}: 7 _ _"], Lines());
     }
 
@@ -504,6 +500,29 @@ public sealed class CountingWindowTests : WindowTest
 
         await WaitForAsync(() => Text("CameraFolder") is not null);
         Assert.Equal("CAM02_SiteB", Text("CameraFolder"));
+    }
+
+    [AvaloniaFact]
+    public async Task Another_camera_folder_can_open_at_each_moment_while_one_loads()
+    {
+        Root.AddPhoto($"{Camera}/2026-06-14/IMG_0001.JPG");
+        Root.AddPhoto("CAM02_SiteB/2026-06-14/IMG_0001.JPG");
+        await StartAsync();
+        MainViewModel model = (MainViewModel)Window.DataContext!;
+
+        // The number of turns of the screen thread before the second folder is different each time.
+        for (int turns = 0; turns < 60; turns++)
+        {
+            Task first = model.OpenCameraFolderAsync(Camera);
+            for (int turn = 0; turn < turns; turn++)
+            {
+                await Task.Run(() => { }, TestContext.Current.CancellationToken);
+            }
+
+            await Task.WhenAll(first, model.OpenCameraFolderAsync("CAM02_SiteB"));
+
+            Assert.Equal("CAM02_SiteB", Text("CameraFolder"));
+        }
     }
 
     [AvaloniaFact]

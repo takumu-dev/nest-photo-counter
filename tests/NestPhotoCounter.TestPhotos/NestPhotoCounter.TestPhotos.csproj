@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- The power failure test uses it on Linux. -->
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
     <!-- Brings the picture library SkiaSharp in the version that the app uses. -->
@@ -8,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NestPhotoCounter.Tests" />
+    <InternalsVisibleTo Include="power-failure-guest" />
   </ItemGroup>
 </Project>
