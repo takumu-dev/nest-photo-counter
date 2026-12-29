@@ -131,7 +131,8 @@ public sealed class PhotoCountTests
     public void A_copy_has_the_species_in_the_same_order_with_empty_boxes()
     {
         PhotoCount before = PhotoCount.Empty.AddLine(_swan).AddLine(_stork)
-            .SetNumber(_swan, CountBox.Adults, 2).SetNumber(_stork, CountBox.Eggs, 0).WithNote("Not for the next photo");
+            .SetNumber(_swan, CountBox.Adults, 2).SetNumber(_stork, CountBox.Eggs, 0)
+            .WithNote("Not for the next photo");
 
         PhotoCount copy = PhotoCount.Empty.WithNote("Mine").CopySpecies(before);
 

@@ -149,7 +149,7 @@ A photo has one of these states:
 - Caps Lock has no effect. `Shift` with a species key does nothing.
 - The digits of the number block work in the same way.
 - A key acts only on the photo that is on the screen. When the user presses a key before the new photo is visible, the app ignores it. If it did not, a fast user could give a count to a photo that they did not see.
-- `Ctrl` and `Z` works for the last 100 changes since the start of the app. An undo is also a saved change. A number or a note that the user types is one change.
+- `Ctrl` and `Z` works for the last 100 changes since the start of the app. An undo is also a saved change. A number or a note that the user types is one change. While the user types in the note, `Ctrl` and `Z` changes only the text of the note.
 - `B`, and `Ctrl` and `Z`, act one time for each press. If the user holds the key down, the app does not mark or undo more.
 - All actions are also possible with the mouse.
 
@@ -371,7 +371,7 @@ Rejected: AppImage, because it needs FUSE 2, which the standard desktop of Ubunt
 | --- | --- | --- |
 | Rules | Check photo rule, percentage by date, photo states, time correction, combine decisions. Pure functions without a disk, a database or a clock. | Nothing |
 | Photo library | Finds folders and photos, reads the time and the "position found" mark, calculates fingerprints, loads pictures ahead. | File system |
-| Count store | Saves and reads counts, undo, progress, copies of the database. | Rules, SQLite |
+| Count store | Saves and reads counts, progress, copies of the database. | Rules, SQLite |
 | Exchange | Season file, results file, combine, CSV, full backup. | Rules, count store |
 | App service | One interface for all actions of the screens. The screens use nothing else. | All modules above |
 | Screens | The screens of section 7. | App service only |

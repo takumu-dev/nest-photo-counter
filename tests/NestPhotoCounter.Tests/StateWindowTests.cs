@@ -4,6 +4,8 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Platform;
 using NestPhotoCounter.App;
 using Xunit;
 
@@ -179,6 +181,25 @@ public sealed class StateWindowTests : WindowTest
     }
 
     [AvaloniaFact]
+    public async Task The_app_also_says_it_when_the_user_opens_another_photo_root()
+    {
+        AddThreeVisits();
+        using PhotoRoot other = new();
+        other.AddPhoto("CAM03_SiteC/2026-06-14/a.jpg");
+        other.AddPhoto("CAM03_SiteC/2026-06-14/b.jpg");
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1);
+
+        await Window.OpenPhotoRootAsync(other.Folder);
+        Find<ComboBox>("CameraFolders").SelectedItem = "CAM03_SiteC";
+        await WaitForAsync(() => Text("CameraFolder") == "CAM03_SiteC");
+
+        Assert.Equal(Texts.NotFinished("2026-06-14/IMG_0001.JPG", [Stork]), Text("Hint"));
+        await PressAsync(PhysicalKey.Space, "2 of 2");
+        Assert.Null(Text("Hint"));
+    }
+
+    [AvaloniaFact]
     public async Task N_goes_to_the_next_photo_that_is_not_finished()
     {
         for (int number = 1; number <= 5; number++)
@@ -348,6 +369,96 @@ public sealed class StateWindowTests : WindowTest
         Assert.False(Find<Button>("NotClear").IsEffectivelyEnabled);
         Assert.Equal("", Find<TextBox>("Note").Text ?? "");
         Assert.Null(Text("SaveState"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_photo_that_cannot_open_but_is_on_the_disk_can_be_not_clear()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        string file = Path.Combine(Root.Folder, Camera, "2026-06-21", "IMG_0001.JPG");
+        using FileStream other = new(file, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+        Assert.Contains("its file is on the disk", Text("Message"), StringComparison.Ordinal);
+        Press(PhysicalKey.Digit1, PhysicalKey.B, PhysicalKey.U);
+
+        Assert.Equal(Texts.NotClear, Text("State"));
+        Assert.Equal("2 of 3", Text("PhotoPosition"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.N)]
+    [InlineData(PhysicalKey.D)]
+    public async Task The_app_says_that_it_cannot_read_the_counts(PhysicalKey key)
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+        SetReadsFail(true);
+
+        Press(key);
+        await WaitForAsync(
+            () => Text("Hint")?.Contains("cannot read the saved counts", StringComparison.Ordinal) == true);
+
+        SetReadsFail(false);
+        Assert.Equal("2 of 3", Text("PhotoPosition"));
+        Assert.Empty(Lines());
+        await PressAsync(PhysicalKey.N, "3 of 3");
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_that_stays_down_does_not_answer_the_question()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1);
+
+        Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Click("NotClear");
+        Window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Assert.True(Find<Panel>("Question").IsVisible);
+        Assert.Equal([$"{Stork}: _ _ _"], Lines());
+
+        Window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Press(PhysicalKey.Enter);
+        Assert.Equal(Texts.NotClear, Text("State"));
+    }
+
+    [AvaloniaFact]
+    public async Task M_that_stays_down_writes_no_text_in_the_note()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        // The system gives the text of a key only if the window did not use the key.
+        List<bool> used = [];
+        Window.AddHandler(
+            InputElement.KeyDownEvent, (_, e) => used.Add(e.Handled), RoutingStrategies.Bubble, handledEventsToo: true);
+
+        Window.KeyPressQwerty(PhysicalKey.M, RawInputModifiers.None);
+        Window.KeyPressQwerty(PhysicalKey.M, RawInputModifiers.None);
+        Window.KeyPressQwerty(PhysicalKey.M, RawInputModifiers.None);
+        Assert.Equal([true, true, true], used);
+
+        // The next M is text, also when it stays down.
+        Window.KeyReleaseQwerty(PhysicalKey.M, RawInputModifiers.None);
+        Window.KeyPressQwerty(PhysicalKey.M, RawInputModifiers.None);
+        Window.KeyPressQwerty(PhysicalKey.M, RawInputModifiers.None);
+        Assert.Equal([true, true, true, false, false], used);
+    }
+
+    [AvaloniaFact]
+    public async Task B_works_again_after_the_user_was_in_another_window()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        // The other window gets the release of the key. The test system does not tell this window itself.
+        Window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
+        await WaitForAsync(() => Text("PhotoPosition") == "2 of 3");
+        object? deactivated = typeof(IWindowBaseImpl).GetProperty("Deactivated")!.GetValue(Window.PlatformImpl);
+        Assert.IsType<Action>(deactivated)();
+
+        await PressAsync(PhysicalKey.B, "3 of 3");
     }
 
     [AvaloniaFact]

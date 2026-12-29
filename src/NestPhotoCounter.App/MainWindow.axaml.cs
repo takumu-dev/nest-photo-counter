@@ -23,6 +23,7 @@ internal sealed partial class MainWindow : Window
 
     // The system repeats a key while it is down.
     private Key? _downKey;
+    private bool _hasOpenedNote;
 
     // The app changes the selected camera folder itself after an undo.
     private bool _isSelectingCamera;
@@ -128,6 +129,7 @@ internal sealed partial class MainWindow : Window
     {
         bool isRepeated = e.Key == _downKey;
         _downKey = e.Key;
+        _hasOpenedNote &= isRepeated;
         if (_model.Count.Question is not null)
         {
             // The question waits for its answer.
@@ -142,10 +144,10 @@ internal sealed partial class MainWindow : Window
             // The new photo is not visible yet. A count would go to a photo that the user did not see.
             e.Handled = true;
         }
-        else if (isRepeated && (IsUndo(e) || (e.Key == Key.B && KeysArePhotoKeys())))
+        else if (isRepeated && (_hasOpenedNote || IsUndo(e) || (e.Key == Key.B && KeysArePhotoKeys())))
         {
             // One press marks one photo, or undoes one change. If not, a key that stays down changes many
-            // photos that the user did not look at.
+            // photos that the user did not look at. The key that opens the note is not a text for it.
             e.Handled = true;
         }
         else if (IsUndo(e))
@@ -195,7 +197,7 @@ internal sealed partial class MainWindow : Window
                 CopyFromPhotoBefore();
                 return true;
             case Key.M:
-                Note.Focus();
+                _hasOpenedNote = Note.Focus();
                 Note.CaretIndex = Note.Text?.Length ?? 0;
                 return true;
             case Key.N:

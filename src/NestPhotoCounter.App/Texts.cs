@@ -36,6 +36,10 @@ internal static class Texts
     public const string NotClear = "Not clear";
     public const string CopySpecies = "Copy species";
     public const string Undo = "Undo";
+    public const string DeleteKey = "Del";
+    public const string UndoKey = "Ctrl+Z";
+    public const string EscapeKey = "Esc";
+    public const string EnterKey = "Enter";
     public const string NextNotFinished = "Next not finished";
     public const string Larger = "Larger photo";
     public const string Note = "Note";
@@ -50,7 +54,7 @@ internal static class Texts
     public const string AllAreFinished = "All photos of this camera folder are finished.";
 
     public const string UndoPhotoIsGone =
-        "The last change belongs to a photo that is not in this camera folder now. The app changed nothing.";
+        "The last change belongs to a photo that is not in this camera folder now. The app cannot undo it.";
 
     public const string NoLines = "Press the key of a species to start.";
     public const string Saving = "Saving…";

@@ -113,7 +113,8 @@ public abstract class WindowTest : IAsyncDisposable
         long start = Stopwatch.GetTimestamp();
         while (!condition())
         {
-            Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "The window did not change in time.");
+            Assert.True(
+                Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "The window did not change in time.");
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
     }
@@ -173,6 +174,22 @@ public abstract class WindowTest : IAsyncDisposable
             "CREATE TEMP TRIGGER hold AFTER INSERT ON main.species_line BEGIN SELECT hold(); END";
         command.ExecuteNonQuery();
         return gate;
+    }
+
+    /// <summary>Makes each read of a count fail. Call this only when the app does not save.</summary>
+    private protected void SetReadsFail(bool fail)
+    {
+        using SqliteCommand command = Service.Store.Connection.CreateCommand();
+        if (fail)
+        {
+            command.CommandText = "ALTER TABLE main.result RENAME TO other";
+        }
+        else
+        {
+            command.CommandText = "ALTER TABLE main.other RENAME TO result";
+        }
+
+        command.ExecuteNonQuery();
     }
 
     private protected void PressShift(PhysicalKey key)

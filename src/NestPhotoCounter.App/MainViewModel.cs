@@ -18,6 +18,10 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private CameraFolder? _folder;
     private int _index;
 
+    // Tells which photo the user left before it was finished. The next photo shows it, also if the user
+    // first opens another folder.
+    private string? _leftNotFinished;
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>The species lines of the visible photo.</summary>
@@ -110,7 +114,6 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     /// </summary>
     public async Task<bool> OpenCameraFolderAsync(string name, Photo? start = null)
     {
-        string? hint = Count.NotFinishedText;
         if (!await LeavePhotoAsync())
         {
             return false;
@@ -136,14 +139,20 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
             _folder = folder;
             Notice = NoticeOf(folder);
+            int index = start is null ? 0 : IndexOf(start);
+            if (index < 0)
+            {
+                // The disk is there, but not the photo. Its changes must not block those before them.
+                Count.Forget(start!);
+            }
+
             if (folder.Photos.Count == 0)
             {
                 Show(null, Texts.NoPhotos);
                 return true;
             }
 
-            int index = start is null ? 0 : IndexOf(start);
-            await ShowPhotoAsync(Math.Max(index, 0), stop, index < 0 ? Texts.UndoPhotoIsGone : hint);
+            await ShowPhotoAsync(Math.Max(index, 0), stop, index < 0 ? Texts.UndoPhotoIsGone : null);
             return true;
         }
         catch (Exception error) when (IsExpected(error))
@@ -163,7 +172,9 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Goes to the next photo that is not finished. After the last photo, it starts at the first one.</summary>
+    /// <summary>
+    /// Goes to the next photo that is not finished. After the last photo, it starts at the first one.
+    /// </summary>
     public async Task MoveToNotFinishedAsync()
     {
         if (IsBusy || Photo is null)
@@ -265,13 +276,17 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             return;
         }
 
-        if (!changed.IsSameAs(Photo))
+        if (changed.IsSameAs(Photo))
+        {
+            Count.Hint = null;
+        }
+        else
         {
             await ShowAgainAsync(changed);
         }
 
-        // The user sees each change. If the photo cannot show, they can undo later.
-        if (!IsBusy && changed.IsSameAs(Photo))
+        // The user sees each change. If the photo cannot show because its disk is gone, they can undo later.
+        if (!IsBusy && changed.IsSameAs(Photo) && Count.CanMark)
         {
             Count.Undo();
         }
@@ -317,10 +332,9 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private async Task GoToAsync(int index)
     {
         CancellationToken stop = _work.Token;
-        string? hint = Count.NotFinishedText;
         if (await LeavePhotoAsync() && !stop.IsCancellationRequested)
         {
-            await ShowPhotoAsync(index, stop, hint);
+            await ShowPhotoAsync(index, stop);
         }
     }
 
@@ -336,7 +350,8 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             T result = await reading;
             return stop.IsCancellationRequested ? null : result;
         }
-        catch (Exception error) when (IsExpected(error) || (stop.IsCancellationRequested && error is InvalidOperationException))
+        catch (Exception error) when (
+            IsExpected(error) || (stop.IsCancellationRequested && error is InvalidOperationException))
         {
             Count.Hint = Texts.CannotReadCounts(error.Message);
             return null;
@@ -355,7 +370,11 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     {
         IsBusy = true;
         bool isSaved = await Count.FinishSavingAsync();
-        if (!isSaved)
+        if (isSaved)
+        {
+            _leftNotFinished = Count.NotFinishedText ?? _leftNotFinished;
+        }
+        else
         {
             IsBusy = false;
         }
@@ -419,7 +438,9 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
 
         _index = index;
-        Show(photo, message, picture, count, canMark, hint);
+        string hints = string.Join('\n', new[] { hint, _leftNotFinished }.OfType<string>());
+        _leftNotFinished = null;
+        Show(photo, message, picture, count, canMark, hints.Length > 0 ? hints : null);
         IsBusy = false;
     }
 

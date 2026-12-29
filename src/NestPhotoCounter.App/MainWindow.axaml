@@ -92,8 +92,8 @@
                   HorizontalContentAlignment="Center" Click="OnPrevious" />
           <Button Name="Next" Grid.Column="1" Content="{x:Static app:Texts.Next}" HorizontalAlignment="Stretch"
                   HorizontalContentAlignment="Center" Click="OnNext" />
-          <app:KeyButton x:Name="NextNotFinished" Grid.Column="2" Classes="count" Key="N" Text="{x:Static app:Texts.NextNotFinished}"
-                         Click="OnNextNotFinished" />
+          <app:KeyButton x:Name="NextNotFinished" Grid.Column="2" Classes="count" Key="N"
+                         Text="{x:Static app:Texts.NextNotFinished}" Click="OnNextNotFinished" />
         </Grid>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
               IsVisible="{Binding HasPhotos}">
@@ -123,20 +123,22 @@
                      IsVisible="{Binding Count.Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                      AutomationProperties.LiveSetting="Polite" />
           <!-- The key Tab goes through the numbers only. If not, a letter for a count could go into the note. -->
-          <TextBox Name="Note" Classes="note" Text="{Binding Count.Note}" PlaceholderText="{x:Static app:Texts.NotePlaceholder}" PlaceholderForeground="#B8B8B8"
-                   AutomationProperties.Name="{x:Static app:Texts.Note}" MaxLength="{x:Static core:PhotoCount.MaximumNoteLength}"
+          <TextBox Name="Note" Classes="note" Text="{Binding Count.Note}"
+                   PlaceholderText="{x:Static app:Texts.NotePlaceholder}" PlaceholderForeground="#B8B8B8"
+                   AutomationProperties.Name="{x:Static app:Texts.Note}"
+                   MaxLength="{x:Static core:PhotoCount.MaximumNoteLength}"
                    AcceptsReturn="True" NewLine="&#10;" TextWrapping="Wrap" IsTabStop="False"
                    IsEnabled="{Binding Count.CanMark}" />
           <TextBlock Name="SaveState" Classes="saveState" Classes.error="{Binding Count.HasSaveError}"
                      Text="{Binding Count.SaveText}" MinHeight="20" FontWeight="Bold" TextWrapping="Wrap"
                      AutomationProperties.LiveSetting="Polite" />
           <UniformGrid Columns="3" ColumnSpacing="6" RowSpacing="4" IsEnabled="{Binding Count.CanCount}">
-            <app:KeyButton x:Name="AddAdult" Classes="count" Key="A" Text="{x:Static app:Texts.AddAdult}" Click="OnAddOne"
-                    Tag="{x:Static core:CountBox.Adults}" />
-            <app:KeyButton x:Name="AddChick" Classes="count" Key="C" Text="{x:Static app:Texts.AddChick}" Click="OnAddOne"
-                    Tag="{x:Static core:CountBox.Chicks}" />
-            <app:KeyButton x:Name="AddEgg" Classes="count" Key="E" Text="{x:Static app:Texts.AddEgg}" Click="OnAddOne"
-                    Tag="{x:Static core:CountBox.Eggs}" />
+            <app:KeyButton x:Name="AddAdult" Classes="count" Key="A" Text="{x:Static app:Texts.AddAdult}"
+                           Click="OnAddOne" Tag="{x:Static core:CountBox.Adults}" />
+            <app:KeyButton x:Name="AddChick" Classes="count" Key="C" Text="{x:Static app:Texts.AddChick}"
+                           Click="OnAddOne" Tag="{x:Static core:CountBox.Chicks}" />
+            <app:KeyButton x:Name="AddEgg" Classes="count" Key="E" Text="{x:Static app:Texts.AddEgg}"
+                           Click="OnAddOne" Tag="{x:Static core:CountBox.Eggs}" />
             <Button Name="RemoveAdult" Classes="count" Content="{x:Static app:Texts.RemoveAdult}" Click="OnRemoveOne"
                     Tag="{x:Static core:CountBox.Adults}" />
             <Button Name="RemoveChick" Classes="count" Content="{x:Static app:Texts.RemoveChick}" Click="OnRemoveOne"
@@ -153,9 +155,11 @@
                            IsEnabled="{Binding Count.CanMark}" />
             <app:KeyButton x:Name="CopySpecies" Classes="count" Key="D" Text="{x:Static app:Texts.CopySpecies}"
                            Click="OnCopySpecies" IsEnabled="{Binding Count.CanCount}" />
-            <app:KeyButton x:Name="RemoveLine" Classes="count" Key="Del" Text="{x:Static app:Texts.RemoveLine}"
+            <app:KeyButton x:Name="RemoveLine" Classes="count" Key="{x:Static app:Texts.DeleteKey}"
+                           Text="{x:Static app:Texts.RemoveLine}"
                            Click="OnRemoveLine" IsEnabled="{Binding Count.CanCount}" />
-            <app:KeyButton x:Name="Undo" Classes="count" Key="Ctrl+Z" Text="{x:Static app:Texts.Undo}"
+            <app:KeyButton x:Name="Undo" Classes="count" Key="{x:Static app:Texts.UndoKey}"
+                           Text="{x:Static app:Texts.Undo}"
                            Click="OnUndo" />
           </UniformGrid>
         </StackPanel>
@@ -234,9 +238,10 @@
           <TextBlock Text="{Binding Count.QuestionText}" FontSize="18" TextWrapping="Wrap"
                      AutomationProperties.LiveSetting="Assertive" />
           <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
-            <app:KeyButton x:Name="KeepLines" Key="Esc" Text="{x:Static app:Texts.KeepLines}" Click="OnKeepLines" />
-            <app:KeyButton x:Name="RemoveLines" Key="Enter" Text="{x:Static app:Texts.RemoveLines}"
-                           Click="OnRemoveLines" />
+            <app:KeyButton x:Name="KeepLines" Key="{x:Static app:Texts.EscapeKey}"
+                           Text="{x:Static app:Texts.KeepLines}" Click="OnKeepLines" />
+            <app:KeyButton x:Name="RemoveLines" Key="{x:Static app:Texts.EnterKey}"
+                           Text="{x:Static app:Texts.RemoveLines}" Click="OnRemoveLines" />
           </StackPanel>
         </StackPanel>
       </Border>

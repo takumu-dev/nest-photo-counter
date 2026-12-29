@@ -265,7 +265,9 @@ internal sealed class CountStore : IDisposable
             lines.Add(new SpeciesLine(known, Number(1), Number(2), Number(3)));
         }
 
-        return lines.Count == 0 && mark is null && note.Length == 0 ? PhotoCount.Empty : new PhotoCount(lines, mark, note);
+        return lines.Count == 0 && mark is null && note.Length == 0
+            ? PhotoCount.Empty
+            : new PhotoCount(lines, mark, note);
 
         int? Number(int column) => reader.IsDBNull(column) ? null : reader.GetInt32(column);
     }

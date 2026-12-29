@@ -28,8 +28,8 @@ internal static class FullDisk
         }
         else
         {
-            command.CommandText = "DROP TRIGGER full_disk; DROP TRIGGER full_disk_result; DROP TRIGGER full_disk_state; "
-                + "PRAGMA max_page_count = 1000000;";
+            command.CommandText = "DROP TRIGGER full_disk; DROP TRIGGER full_disk_result; "
+                + "DROP TRIGGER full_disk_state; PRAGMA max_page_count = 1000000;";
         }
 
         command.ExecuteNonQuery();

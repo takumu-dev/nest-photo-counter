@@ -72,7 +72,7 @@ public sealed class UndoWindowTests : WindowTest
     }
 
     [AvaloniaFact]
-    public async Task An_undo_opens_another_camera_folder_and_another_photo_folder()
+    public async Task An_undo_opens_another_camera_folder_and_another_photo_root()
     {
         AddThreeVisits();
         Root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
@@ -132,18 +132,131 @@ public sealed class UndoWindowTests : WindowTest
     {
         AddThreeVisits();
         Root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
-        await OpenAsync(Camera);
-        await PressAsync(PhysicalKey.Space, "2 of 3");
+        await OpenAsync("CAM02_SiteB");
+        Press(PhysicalKey.Digit1);
+        Find<ComboBox>("CameraFolders").SelectedItem = Camera;
+        await WaitForAsync(() => Text("CameraFolder") == Camera);
         Press(PhysicalKey.U);
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+        Press(PhysicalKey.U, PhysicalKey.Digit1);
         Find<ComboBox>("CameraFolders").SelectedItem = "CAM02_SiteB";
         await WaitForAsync(() => Text("CameraFolder") == "CAM02_SiteB");
         File.Delete(Path.Combine(Root.Folder, Camera, "2026-06-21", "IMG_0001.JPG"));
 
         PressUndo();
         await WaitForAsync(() => Text("PhotoPosition") == "1 of 2");
+        Assert.Equal(
+            $"{Texts.UndoPhotoIsGone}\n{Texts.NotFinished("2026-06-14/a.jpg", [Stork])}", Text("Hint"));
+        Assert.Equal(Texts.NotClear, Text("State"));
 
-        Assert.Equal(Texts.UndoPhotoIsGone, Text("Hint"));
+        // The changes of the photo that is gone do not block the changes before them.
+        PressUndo();
         Assert.Equal(Texts.NotCounted, Text("State"));
+        PressUndo();
+        await WaitForAsync(() => Text("CameraFolder") == "CAM02_SiteB" && Lines().Length == 0);
+    }
+
+    [AvaloniaFact]
+    public async Task Without_the_disk_an_undo_changes_nothing()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1, PhysicalKey.A);
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+        string folder = Path.Combine(Root.Folder, Camera);
+        Directory.Move(folder, $"{folder}-gone");
+
+        // The user does not see the photo.
+        PressUndo();
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 3");
+        await SettleAsync();
+        Assert.Contains("disk is connected", Text("Message"), StringComparison.Ordinal);
+        Assert.Equal([$"{Stork}: 1 _ _"], Lines());
+
+        Directory.Move($"{folder}-gone", folder);
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+        PressUndo();
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 3" && Lines() is [$"{Stork}: _ _ _"]);
+    }
+
+    [AvaloniaFact]
+    public async Task An_undo_in_another_photo_also_says_which_photo_is_not_finished()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+        Press(PhysicalKey.Digit1);
+        await PressAsync(PhysicalKey.ArrowLeft, "1 of 3");
+        Press(PhysicalKey.U);
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+
+        PressUndo();
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 3" && Text("State") == Texts.NotCounted);
+
+        Assert.Equal(Texts.NotFinished("2026-06-21/IMG_0001.JPG", [Stork]), Text("Hint"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_user_can_select_another_camera_folder_during_an_undo()
+    {
+        AddThreeVisits();
+        Root.AddPhoto("CAM02_SiteB/2026-06-14/a.jpg");
+        Root.AddPhoto("CAM03_SiteC/2026-06-14/a.jpg");
+        await OpenAsync(Camera);
+        Press(PhysicalKey.U);
+        ComboBox cameras = Find<ComboBox>("CameraFolders");
+        cameras.SelectedItem = "CAM02_SiteB";
+        await WaitForAsync(() => Text("CameraFolder") == "CAM02_SiteB");
+
+        PressUndo();
+        // The app now reads the folder of the change.
+        Assert.Null(Text("CameraFolder"));
+        cameras.SelectedItem = "CAM03_SiteC";
+        await WaitForAsync(() => Text("CameraFolder") == "CAM03_SiteC");
+        await SettleAsync();
+
+        Assert.Equal("CAM03_SiteC", cameras.SelectedItem);
+        Assert.Equal("CAM03_SiteC", Text("CameraFolder"));
+    }
+
+    [AvaloniaFact]
+    public async Task Saved_shows_only_after_the_save_of_the_undo()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        using SemaphoreSlim gate = HoldSaves();
+        Press(PhysicalKey.Digit1, PhysicalKey.A);
+        // The count is now the same as in the first save, but the number is still on its way to the disk.
+        PressUndo();
+
+        gate.Release(1);
+        await SettleAsync();
+        Assert.Equal(Texts.Saving, Text("SaveState"));
+        gate.Release(2);
+        await WaitForSavedAsync();
+        Assert.Equal([$"{Stork}: _ _ _"], Lines());
+    }
+
+    [AvaloniaFact]
+    public async Task Typing_that_changes_nothing_in_the_end_is_not_a_change()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.U, PhysicalKey.M);
+        Window.KeyTextInput("Fog");
+        // In the note, this is the undo of the text box.
+        PressUndo();
+        Assert.Equal("", Find<TextBox>("Note").Text ?? "");
+        Press(PhysicalKey.Enter);
+        PressUndo();
+        Assert.Equal(Texts.NotCounted, Text("State"));
+
+        Press(PhysicalKey.Digit1, PhysicalKey.Tab);
+        Window.KeyTextInput("5");
+        Press(PhysicalKey.Backspace, PhysicalKey.Enter);
+        Assert.Equal([$"{Stork}: _ _ _"], Lines());
+        PressUndo();
+        Assert.Empty(Lines());
     }
 
     [AvaloniaFact]

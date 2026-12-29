@@ -19,13 +19,14 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
     // change that is not saved can then be undone too.
     private readonly List<(Photo Photo, PhotoCount Before)> _changes = [];
 
-    // The box or the note in which the user types now. All that they type there is one change.
-    private object? _typedIn;
+    // All that the user types in one place, one time, is one change.
+    private TypingPlace? _typedIn;
     private Photo? _photo;
     private PhotoCount _count = PhotoCount.Empty;
 
     // Each save starts after the save before it, so that an old count never replaces a new one.
     private Task _lastSave = Task.CompletedTask;
+    private int _saves;
     private string? _saveError;
     private bool _isWarned;
 
@@ -56,7 +57,7 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
         // The text box can have no text at all.
         set
         {
-            if (Change(_count.WithNote(value ?? ""), typedIn: this)
+            if (Change(_count.WithNote(value ?? ""), TypingPlace.Note)
                 && _count.Note.Length == PhotoCount.MaximumNoteLength)
             {
                 Hint = Texts.NoteIsFull;
@@ -114,7 +115,8 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
     /// <summary>A message if a species line of the photo has no number.</summary>
     public string? NotFinishedText =>
         _photo is not null && _count.EmptyLines.Any()
-            ? Texts.NotFinished($"{_photo.VisitFolder}/{_photo.Path}", _count.EmptyLines.Select(species => species.Name))
+            ? Texts.NotFinished(
+                $"{_photo.VisitFolder}/{_photo.Path}", _count.EmptyLines.Select(species => species.Name))
             : null;
 
     private LineViewModel? Selected => Lines.FirstOrDefault(line => line.IsSelected);
@@ -195,9 +197,11 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
         PhotoCount before = _changes[^1].Before;
         _changes.RemoveAt(_changes.Count - 1);
         _typedIn = null;
-        Hint = null;
         Replace(before);
     }
+
+    /// <summary>Removes the changes of a photo from the changes that the app can undo.</summary>
+    public void Forget(Photo photo) => _changes.RemoveAll(change => change.Photo.IsSameAs(photo));
 
     /// <summary>
     /// Waits until all changes are saved, and tries again after an error. It gives false if a change is
@@ -224,7 +228,7 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
 
     private static string NameOf(PhotoState state) => state == PhotoState.NoBirds ? Texts.NoBirds : Texts.NotClear;
 
-    private void ChangeLines(PhotoCount count, object? typedIn = null)
+    private void ChangeLines(PhotoCount count, TypingPlace? typedIn = null)
     {
         if (CanCount)
         {
@@ -232,14 +236,23 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
         }
     }
 
-    private bool Change(PhotoCount count, object? typedIn = null)
+    private bool Change(PhotoCount count, TypingPlace? typedIn = null)
     {
         if (IsLocked || ReferenceEquals(count, _count))
         {
             return false;
         }
 
-        if (typedIn is null || !typedIn.Equals(_typedIn))
+        if (typedIn is not null && typedIn == _typedIn)
+        {
+            if (typedIn.IsSame(count, _changes[^1].Before))
+            {
+                // The user removed all that they typed. There is nothing to undo.
+                _changes.RemoveAt(_changes.Count - 1);
+                typedIn = null;
+            }
+        }
+        else
         {
             _changes.Add((_photo!, _count));
             if (_changes.Count > MaximumChanges)
@@ -264,7 +277,9 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
     // The lines on the screen stay the same objects, so that a box keeps its focus and its cursor.
     private void ShowLines()
     {
-        foreach (LineViewModel gone in Lines.Where(line => _count.Lines.All(one => one.Species != line.Species)).ToList())
+        List<LineViewModel> allGone =
+            [.. Lines.Where(line => _count.Lines.All(one => one.Species != line.Species))];
+        foreach (LineViewModel gone in allGone)
         {
             Lines.Remove(gone);
         }
@@ -277,7 +292,8 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
                 shown = new LineViewModel(
                     line.Species,
                     (box, number) =>
-                        ChangeLines(_count.SetNumber(line.Species, box, number), typedIn: (line.Species, box)));
+                        ChangeLines(
+                            _count.SetNumber(line.Species, box, number), new TypingPlace(line.Species, box)));
                 // An undo gives a line back at its place.
                 Lines.Insert(index, shown);
             }
@@ -295,10 +311,10 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
     {
         _isWarned = false;
         ShowSaveText(Texts.Saving);
-        _lastSave = SaveAsync(_lastSave, _photo!, _count);
+        _lastSave = SaveAsync(_lastSave, _photo!, _count, ++_saves);
     }
 
-    private async Task SaveAsync(Task before, Photo photo, PhotoCount count)
+    private async Task SaveAsync(Task before, Photo photo, PhotoCount count, int number)
     {
         await before;
         try
@@ -312,7 +328,7 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
             _saveError = error.Message;
         }
 
-        if (ReferenceEquals(count, _count))
+        if (number == _saves)
         {
             ShowSaveText(_saveError is null ? Texts.Saved : Texts.NotSaved(_saveError));
         }
@@ -323,5 +339,17 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
         SaveText = text;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SaveText)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasSaveError)));
+    }
+
+    /// <summary>A number box, or the note.</summary>
+    private sealed record TypingPlace(Species? Species, CountBox Box)
+    {
+        public static TypingPlace Note { get; } = new(null, default);
+
+        /// <summary>True if this place has the same content in the two counts.</summary>
+        public bool IsSame(PhotoCount one, PhotoCount other) =>
+            Species is null ? one.Note == other.Note : NumberIn(one) == NumberIn(other);
+
+        private int? NumberIn(PhotoCount count) => count.Lines.Single(line => line.Species == Species)[Box];
     }
 }
