@@ -99,12 +99,12 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(len(self.record.problems), 1)
 
     def test_copies_that_are_gone_or_damaged_are_a_problem(self) -> None:
-        for copies, problems in (((1, 2, 3), 0), ((2, 2), 0), ((3, 2), 1), ((10, 11), 1)):
+        for copies, problems in (((1, 2, 3), 0), ((2, 2), 0), ((3, 2), 1), ((20, 21), 1)):
             self.setUp()
             for number in copies:
                 self.record.has_copies(number, 0, "")
             self.assertEqual(len(self.record.problems), problems, copies)
-        self.record.has_copies(11, 1, "")
+        self.record.has_copies(21, 1, "")
         self.assertEqual(len(self.record.problems), 2)
 
     def test_the_next_stop_compares_with_the_counts_of_this_start(self) -> None:
