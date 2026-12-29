@@ -3,6 +3,9 @@ namespace NestPhotoCounter.Core;
 /// <summary>One species in one photo. An empty box (null) is not counted, and 0 means "none seen".</summary>
 public sealed record SpeciesLine(Species Species, int? Adults = null, int? Chicks = null, int? Eggs = null)
 {
+    /// <summary>True when the user counted nothing in this line.</summary>
+    public bool IsEmpty => this is { Adults: null, Chicks: null, Eggs: null };
+
     public int? this[CountBox box] => box switch
     {
         CountBox.Adults => Adults,

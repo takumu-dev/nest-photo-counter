@@ -18,6 +18,10 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private CameraFolder? _folder;
     private int _index;
 
+    // Tells which photo the user left before it was finished. The next photo shows it, also if the user
+    // first opens another folder.
+    private string? _leftNotFinished;
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>The species lines of the visible photo.</summary>
@@ -104,8 +108,11 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Opens a camera folder. It gives false if the user must try again.</summary>
-    public async Task<bool> OpenCameraFolderAsync(string name)
+    /// <summary>
+    /// Opens a camera folder at its first photo, or at another one. It gives false if the user must try
+    /// again.
+    /// </summary>
+    public async Task<bool> OpenCameraFolderAsync(string name, Photo? start = null)
     {
         if (!await LeavePhotoAsync())
         {
@@ -132,13 +139,20 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
             _folder = folder;
             Notice = NoticeOf(folder);
+            int index = start is null ? 0 : IndexOf(start);
+            if (index < 0)
+            {
+                // The disk is there, but not the photo. Its changes must not block those before them.
+                Count.Forget(start!);
+            }
+
             if (folder.Photos.Count == 0)
             {
                 Show(null, Texts.NoPhotos);
                 return true;
             }
 
-            await ShowPhotoAsync(0, stop);
+            await ShowPhotoAsync(Math.Max(index, 0), stop, index < 0 ? Texts.UndoPhotoIsGone : null);
             return true;
         }
         catch (Exception error) when (IsExpected(error))
@@ -152,15 +166,129 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     public async Task MoveAsync(int step)
     {
         int index = _index + step;
-        if (IsBusy || Photo is null || index < 0 || index >= _folder!.Photos.Count)
+        if (!IsBusy && Photo is not null && index >= 0 && index < _folder!.Photos.Count)
+        {
+            await GoToAsync(index);
+        }
+    }
+
+    /// <summary>
+    /// Goes to the next photo that is not finished. After the last photo, it starts at the first one.
+    /// </summary>
+    public async Task MoveToNotFinishedAsync()
+    {
+        if (IsBusy || Photo is null)
         {
             return;
         }
 
-        CancellationToken stop = _work.Token;
-        if (await LeavePhotoAsync() && !stop.IsCancellationRequested)
+        IReadOnlyList<Photo> photos = _folder!.Photos;
+        if (await ReadAsync(service.FindFinishedPhotosAsync(_folder)) is not { } finished)
         {
-            await ShowPhotoAsync(index, stop);
+            return;
+        }
+
+        int step = Enumerable.Range(1, photos.Count - 1)
+            .FirstOrDefault(one => !finished.Contains(photos[(_index + one) % photos.Count]));
+        if (step == 0)
+        {
+            Count.Hint = Count.IsFinished ? Texts.AllAreFinished : Texts.OthersAreFinished;
+            return;
+        }
+
+        await GoToAsync((_index + step) % photos.Count);
+    }
+
+    /// <summary>
+    /// Marks the photo as "No birds" or "Not clear". If it has lines, the app asks first. After "No birds",
+    /// the next photo shows.
+    /// </summary>
+    public async Task MarkAsync(PhotoState state, bool mayRemoveLines = false)
+    {
+        // Without a picture, nobody can say that there are no birds.
+        if (IsBusy || !(state == PhotoState.NoBirds ? Count.CanCount : Count.CanMark))
+        {
+            return;
+        }
+
+        if (Count.HasLines && !mayRemoveLines)
+        {
+            Count.Question = state;
+            return;
+        }
+
+        Count.Mark(state);
+        if (state == PhotoState.NoBirds)
+        {
+            await MoveAsync(1);
+        }
+    }
+
+    /// <summary>The answer to the question of <see cref="MarkAsync"/>.</summary>
+    public async Task AnswerAsync(bool removeLines)
+    {
+        PhotoState? state = Count.Question;
+        Count.Question = null;
+        if (removeLines && state is not null)
+        {
+            await MarkAsync(state.Value, mayRemoveLines: true);
+        }
+    }
+
+    /// <summary>Copies the species of the photo before, with empty boxes, if this photo has no lines.</summary>
+    public async Task CopySpeciesAsync()
+    {
+        if (IsBusy || !Count.CanCount)
+        {
+            return;
+        }
+
+        if (Count.HasLines)
+        {
+            Count.Hint = Texts.CopyNeedsNoLines;
+            return;
+        }
+
+        PhotoCount? before = _index == 0
+            ? PhotoCount.Empty
+            : await ReadAsync(service.ReadCountAsync(_folder!.Photos[_index - 1]));
+        if (before is { Lines.Count: 0 })
+        {
+            Count.Hint = Texts.NothingToCopy;
+        }
+        else if (before is not null)
+        {
+            Count.CopySpecies(before);
+        }
+    }
+
+    /// <summary>Undoes the last change since the start of the app, and shows its photo.</summary>
+    public async Task UndoAsync()
+    {
+        if (IsBusy || Photo is null)
+        {
+            return;
+        }
+
+        if (Count.LastChanged is not { } changed)
+        {
+            Count.Hint = Texts.NothingToUndo;
+            return;
+        }
+
+        if (changed.IsSameAs(Photo))
+        {
+            Count.Hint = null;
+        }
+        else
+        {
+            await ShowAgainAsync(changed);
+        }
+
+        // The user sees each change. If the photo cannot show because its disk is gone, they can undo later.
+        if (!IsBusy && changed.IsSameAs(Photo) && Count.CanMark)
+        {
+            Count.Undo();
         }
     }
 
@@ -175,12 +303,78 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private static bool IsExpected(Exception error) =>
         error is IOException or UnauthorizedAccessException or OperationCanceledException;
 
+    /// <summary>The place of a photo in the open camera folder, or -1.</summary>
+    private int IndexOf(Photo photo)
+    {
+        IReadOnlyList<Photo> photos = _folder!.Photos;
+        return Enumerable.Range(0, photos.Count).FirstOrDefault(index => photo.IsSameAs(photos[index]), -1);
+    }
+
+    private async Task ShowAgainAsync(Photo photo)
+    {
+        if (IndexOf(photo) is >= 0 and int index)
+        {
+            await GoToAsync(index);
+            return;
+        }
+
+        if (PhotoRoot != photo.PhotoRoot)
+        {
+            await OpenPhotoRootAsync(photo.PhotoRoot);
+        }
+
+        if (PhotoRoot == photo.PhotoRoot)
+        {
+            await OpenCameraFolderAsync(photo.CameraFolder, photo);
+        }
+    }
+
+    private async Task GoToAsync(int index)
+    {
+        CancellationToken stop = _work.Token;
+        if (await LeavePhotoAsync() && !stop.IsCancellationRequested)
+        {
+            await ShowPhotoAsync(index, stop);
+        }
+    }
+
+    // The keys wait for the database. The result is null after an error, or if the user opened another
+    // folder or closed the window.
+    private async Task<T?> ReadAsync<T>(Task<T> reading)
+        where T : class
+    {
+        CancellationToken stop = _work.Token;
+        IsBusy = true;
+        try
+        {
+            T result = await reading;
+            return stop.IsCancellationRequested ? null : result;
+        }
+        catch (Exception error) when (
+            IsExpected(error) || (stop.IsCancellationRequested && error is InvalidOperationException))
+        {
+            Count.Hint = Texts.CannotReadCounts(error.Message);
+            return null;
+        }
+        finally
+        {
+            if (!stop.IsCancellationRequested)
+            {
+                IsBusy = false;
+            }
+        }
+    }
+
     // The photo with a change that is not saved stays on the screen.
     private async Task<bool> LeavePhotoAsync()
     {
         IsBusy = true;
         bool isSaved = await Count.FinishSavingAsync();
-        if (!isSaved)
+        if (isSaved)
+        {
+            _leftNotFinished = Count.NotFinishedText ?? _leftNotFinished;
+        }
+        else
         {
             IsBusy = false;
         }
@@ -201,7 +395,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     // The folders, the name and the picture change together, so that the texts are always those of the
     // visible photo.
-    private async Task ShowPhotoAsync(int index, CancellationToken stop)
+    private async Task ShowPhotoAsync(int index, CancellationToken stop, string? hint = null)
     {
         Photo photo = _folder!.Photos[index];
         PhotoCount count;
@@ -224,6 +418,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
         Bitmap? picture = null;
         string? message = null;
+        bool canMark = true;
         try
         {
             byte[] content = await service.ReadPhotoAsync(photo, stop);
@@ -231,7 +426,9 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
         catch (Exception error) when (IsExpected(error))
         {
-            message = Texts.CannotRead(error.Message);
+            // Without its disk, the photo is possibly good.
+            canMark = await service.IsPhotoThereAsync(photo);
+            message = canMark ? Texts.CannotReadPhoto(error.Message) : Texts.CannotRead(error.Message);
         }
 
         if (stop.IsCancellationRequested)
@@ -241,7 +438,9 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
 
         _index = index;
-        Show(photo, message, picture, count);
+        string hints = string.Join('\n', new[] { hint, _leftNotFinished }.OfType<string>());
+        _leftNotFinished = null;
+        Show(photo, message, picture, count, canMark, hints.Length > 0 ? hints : null);
         IsBusy = false;
     }
 
@@ -277,6 +476,13 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         using (ILockedFramebuffer pixels = picture.Lock())
         {
             result = codec.GetPixels(form, pixels.Address, pixels.RowBytes, SKCodecOptions.Default);
+            if (result == SKCodecResult.IncompleteInput)
+            {
+                // The missing part has no color. Without this, the desktop behind the window shows there.
+                using SKSurface surface = SKSurface.Create(
+                    form.WithAlphaType(SKAlphaType.Premul), pixels.Address, pixels.RowBytes);
+                surface.Canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);
+            }
         }
 
         switch (result)
@@ -299,13 +505,19 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
     }
 
-    private void Show(Photo? photo, string? message, Bitmap? picture = null, PhotoCount? count = null)
+    private void Show(
+        Photo? photo,
+        string? message,
+        Bitmap? picture = null,
+        PhotoCount? count = null,
+        bool canMark = false,
+        string? hint = null)
     {
         Bitmap? old = Picture;
         Photo = photo;
         Message = message;
         Picture = picture;
-        Count.Show(photo, count ?? PhotoCount.Empty, canCount: picture is not null);
+        Count.Show(photo, count ?? PhotoCount.Empty, canCount: picture is not null, canMark, hint);
         // An empty name tells the window to read all properties again.
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
         old?.Dispose();

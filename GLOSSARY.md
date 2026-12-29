@@ -32,6 +32,15 @@ saw none. The code and the database use `null`.
 **Species key**: The key that selects a species: a digit from 1 to 9, or a letter that the app does
 not use itself.
 
+**State**: "Not counted", "Counted", "No birds" or "Not clear". The species lines decide between the
+first two. The user selects the other two, and such a photo has no species lines.
+
+**Finished photo**: A photo with each state except "Not counted". One species line with three empty
+boxes is sufficient to make a photo not finished.
+
+**Change**: One action of the user that the app saves and can undo. A number or a note that the user
+types is one change, although the app saves each character.
+
 **Observer**: A person who counts. _Avoid_: user, when the text is about the author of a count.
 
 **Count type**: First count or check count. A check count is a second count by another person.

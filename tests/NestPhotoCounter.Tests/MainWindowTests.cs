@@ -1,8 +1,11 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using NestPhotoCounter.App;
 using NestPhotoCounter.TestPhotos;
 using Xunit;
@@ -126,7 +129,14 @@ public sealed class MainWindowTests : WindowTest
         await PressAsync(PhysicalKey.ArrowRight, "2 of 2");
 
         Assert.Equal(Texts.Incomplete, Text("Message"));
-        Assert.NotNull(Find<Image>("Picture").Source);
+        WriteableBitmap picture = Assert.IsType<WriteableBitmap>(Find<Image>("Picture").Source);
+        using (ILockedFramebuffer pixels = picture.Lock())
+        {
+            // If not, the desktop behind the window shows in the missing part.
+            int lastPixel = Marshal.ReadInt32(pixels.Address, (pixels.RowBytes * pixels.Size.Height) - sizeof(int));
+            Assert.Equal(0xFF, (lastPixel >> 24) & 0xFF);
+        }
+
         // Only the bottom of the picture can be missing. There the message hides no birds.
         Control message = Find<TextBlock>("Message");
         Control area = Find<Panel>("PhotoArea");

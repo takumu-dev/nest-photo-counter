@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using NestPhotoCounter.Core;
@@ -14,7 +15,19 @@ namespace NestPhotoCounter.App;
     Justification = "A window has no Dispose. It releases the model when it closes.")]
 internal sealed partial class MainWindow : Window
 {
+    // At this size, one point of a camera photo is about one point of a small laptop screen.
+    private const double LargerBy = 2.5;
+    private const double Step = 0.25;
+
     private readonly MainViewModel _model;
+
+    // The system repeats a key while it is down.
+    private Key? _downKey;
+    private bool _hasOpenedNote;
+
+    // The app changes the selected camera folder itself after an undo.
+    private bool _isSelectingCamera;
+    private bool _isLarger;
 
     public MainWindow(AppService service)
     {
@@ -26,10 +39,24 @@ internal sealed partial class MainWindow : Window
         // The window gets each key before the control that has the focus. Without this, Space also
         // presses a button.
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, OnKeyUp, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => _downKey = null;
         AddHandler(TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
         // A line is selected when the user clicks on it or goes to one of its boxes.
         Lines.AddHandler(PointerPressedEvent, OnLinePressed, RoutingStrategies.Tunnel);
         Lines.AddHandler(GotFocusEvent, OnLineTouched, RoutingStrategies.Bubble);
+        Lines.AddHandler(LostFocusEvent, (_, _) => _model.Count.EndTyping(), RoutingStrategies.Bubble);
+        Note.LostFocus += (_, _) => _model.Count.EndTyping();
+        // The text box has its own undo while the user types. Without this, it does not forget the photo
+        // before if both notes have the same text.
+        Note.GotFocus += (_, _) =>
+        {
+            Note.IsUndoEnabled = false;
+            Note.IsUndoEnabled = true;
+        };
+        // Each new photo shows complete, so that no bird at its side is missed.
+        _model.PropertyChanged += (_, _) => SetLarger(false);
+        PhotoArea.PointerMoved += OnPhotoPointerMoved;
         // A long error message makes the list of lines smaller.
         LinesArea.SizeChanged += (_, _) => ShowSelectedLine();
     }
@@ -81,15 +108,51 @@ internal sealed partial class MainWindow : Window
         _ => null,
     };
 
-    // The keys belong to the photo, except in a number box and in the open list of camera folders.
+    // The keys belong to the photo, except in a number box, in the note and in the open list of camera
+    // folders.
     private bool KeysArePhotoKeys() =>
-        _model.HasPhotos && !CameraFolders.IsDropDownOpen && FocusManager?.GetFocusedElement() is not NumberBox;
+        _model.HasPhotos && !CameraFolders.IsDropDownOpen && FocusManager?.GetFocusedElement() is not TextBox;
+
+    private bool IsUndo(KeyEventArgs e) =>
+        e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control }
+        && _model.HasPhotos && !CameraFolders.IsDropDownOpen && !Note.IsFocused;
+
+    private void OnKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == _downKey)
+        {
+            _downKey = null;
+        }
+    }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_model.HasPhotos && _model.IsBusy && !CameraFolders.IsDropDownOpen)
+        bool isRepeated = e.Key == _downKey;
+        _downKey = e.Key;
+        _hasOpenedNote &= isRepeated;
+        if (_model.Count.Question is not null)
+        {
+            // The question waits for its answer.
+            e.Handled = true;
+            if (!isRepeated && e.Key is Key.Enter or Key.Escape)
+            {
+                Answer(e.Key == Key.Enter);
+            }
+        }
+        else if (_model.HasPhotos && _model.IsBusy && !CameraFolders.IsDropDownOpen)
         {
             // The new photo is not visible yet. A count would go to a photo that the user did not see.
+            e.Handled = true;
+        }
+        else if (isRepeated && (_hasOpenedNote || IsUndo(e) || (e.Key == Key.B && KeysArePhotoKeys())))
+        {
+            // One press marks one photo, or undoes one change. If not, a key that stays down changes many
+            // photos that the user did not look at. The key that opens the note is not a text for it.
+            e.Handled = true;
+        }
+        else if (IsUndo(e))
+        {
+            UndoChange();
             e.Handled = true;
         }
         else if (KeysArePhotoKeys())
@@ -101,7 +164,8 @@ internal sealed partial class MainWindow : Window
                 _ => false,
             };
         }
-        else if (e.Key == Key.Enter && FocusManager?.GetFocusedElement() is NumberBox)
+        else if (e is { Key: Key.Enter or Key.Escape, KeyModifiers: KeyModifiers.None }
+            && FocusManager?.GetFocusedElement() is TextBox)
         {
             PhotoArea.Focus();
             e.Handled = true;
@@ -123,6 +187,25 @@ internal sealed partial class MainWindow : Window
                 return true;
             case Key.Tab:
                 return FocusFirstBox();
+            case Key.B:
+                Mark(PhotoState.NoBirds);
+                return true;
+            case Key.U:
+                Mark(PhotoState.NotClear);
+                return true;
+            case Key.D:
+                CopyFromPhotoBefore();
+                return true;
+            case Key.M:
+                _hasOpenedNote = Note.Focus();
+                Note.CaretIndex = Note.Text?.Length ?? 0;
+                return true;
+            case Key.N:
+                MoveToNotFinished();
+                return true;
+            case Key.Z:
+                SetLarger(!_isLarger);
+                return true;
             default:
                 if (KeyBox(key) is { } box)
                 {
@@ -142,6 +225,12 @@ internal sealed partial class MainWindow : Window
 
     private bool OnShiftKey(Key key)
     {
+        if (key is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            MovePart(key);
+            return true;
+        }
+
         if (KeyBox(key) is not { } box)
         {
             return false;
@@ -180,6 +269,62 @@ internal sealed partial class MainWindow : Window
         Lines.GetRealizedContainers().FirstOrDefault(one => one.DataContext is LineViewModel { IsSelected: true });
 
     private async void Move(int step) => await _model.MoveAsync(step);
+
+    private async void MoveToNotFinished() => await _model.MoveToNotFinishedAsync();
+
+    private async void Mark(PhotoState state) => await _model.MarkAsync(state);
+
+    private async void Answer(bool removeLines) => await _model.AnswerAsync(removeLines);
+
+    private async void CopyFromPhotoBefore()
+    {
+        await _model.CopySpeciesAsync();
+        ShowSelectedLine();
+    }
+
+    private async void UndoChange()
+    {
+        object? selected = CameraFolders.SelectedItem;
+        await _model.UndoAsync();
+        // The user can select another camera folder while the app reads the photos.
+        if (CameraFolders.SelectedItem is null || CameraFolders.SelectedItem == selected)
+        {
+            _isSelectingCamera = true;
+            CameraFolders.SelectedItem = _model.Photo?.CameraFolder;
+            _isSelectingCamera = false;
+        }
+    }
+
+    private void SetLarger(bool isLarger)
+    {
+        _isLarger = isLarger && Picture.Source is not null;
+        Picture.RenderTransform = _isLarger ? new ScaleTransform(LargerBy, LargerBy) : null;
+        ShowPart(0.5, 0.5);
+    }
+
+    // This point of the photo stays at its place, and the photo grows around it. 0 is the left or the top
+    // side, and 1 is the right or the bottom side.
+    private void ShowPart(double x, double y) =>
+        Picture.RenderTransformOrigin =
+            new RelativePoint(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1), RelativeUnit.Relative);
+
+    private void MovePart(Key key)
+    {
+        Point part = Picture.RenderTransformOrigin.Point;
+        ShowPart(
+            part.X + (key == Key.Right ? Step : key == Key.Left ? -Step : 0),
+            part.Y + (key == Key.Down ? Step : key == Key.Up ? -Step : 0));
+    }
+
+    private void OnPhotoPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_isLarger)
+        {
+            // The bounds are those of the complete photo.
+            Point pointer = e.GetPosition(PhotoArea) - Picture.Bounds.Position;
+            ShowPart(pointer.X / Picture.Bounds.Width, pointer.Y / Picture.Bounds.Height);
+        }
+    }
 
     private void OnLinePressed(object? sender, PointerPressedEventArgs e)
     {
@@ -226,7 +371,7 @@ internal sealed partial class MainWindow : Window
 
     private async void OnCameraFolderSelected(object? sender, SelectionChangedEventArgs e)
     {
-        if (CameraFolders.SelectedItem is string name)
+        if (!_isSelectingCamera && CameraFolders.SelectedItem is string name)
         {
             if (!await _model.OpenCameraFolderAsync(name))
             {
@@ -267,6 +412,43 @@ internal sealed partial class MainWindow : Window
     {
         GiveKeysToPhoto();
         _model.Count.RemoveLine();
+    }
+
+    private void OnMark(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { Tag: PhotoState state })
+        {
+            GiveKeysToPhoto();
+            Mark(state);
+        }
+    }
+
+    private void OnRemoveLines(object? sender, RoutedEventArgs e) => Answer(removeLines: true);
+
+    private void OnKeepLines(object? sender, RoutedEventArgs e) => Answer(removeLines: false);
+
+    private void OnCopySpecies(object? sender, RoutedEventArgs e)
+    {
+        GiveKeysToPhoto();
+        CopyFromPhotoBefore();
+    }
+
+    private void OnUndo(object? sender, RoutedEventArgs e)
+    {
+        GiveKeysToPhoto();
+        UndoChange();
+    }
+
+    private void OnNextNotFinished(object? sender, RoutedEventArgs e)
+    {
+        GiveKeysToPhoto();
+        MoveToNotFinished();
+    }
+
+    private void OnLarger(object? sender, RoutedEventArgs e)
+    {
+        GiveKeysToPhoto();
+        SetLarger(!_isLarger);
     }
 
     private void OnPrevious(object? sender, RoutedEventArgs e) => Move(-1);

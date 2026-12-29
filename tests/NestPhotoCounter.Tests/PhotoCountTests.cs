@@ -72,6 +72,99 @@ public sealed class PhotoCountTests
         Assert.Same(count, count.RemoveLine(_swan));
     }
 
+    [Fact]
+    public void A_photo_is_finished_only_when_each_line_has_a_number()
+    {
+        PhotoCount empty = PhotoCount.Empty;
+        PhotoCount one = empty.AddLine(_stork);
+        // A 0 is a number: the user looked and saw none.
+        PhotoCount counted = one.SetNumber(_stork, CountBox.Eggs, 0);
+
+        Assert.Equal(PhotoState.NotCounted, empty.State);
+        Assert.Equal(PhotoState.NotCounted, one.State);
+        Assert.Equal(PhotoState.Counted, counted.State);
+        Assert.Equal(PhotoState.NotCounted, counted.AddLine(_swan).State);
+        Assert.Equal([_swan], counted.AddLine(_swan).EmptyLines);
+        Assert.Equal(PhotoState.NotCounted, empty.WithNote("Only a note").State);
+    }
+
+    [Theory]
+    [InlineData(PhotoState.NoBirds)]
+    [InlineData(PhotoState.NotClear)]
+    public void No_birds_and_not_clear_have_no_lines_and_keep_the_note(PhotoState state)
+    {
+        PhotoCount count = PhotoCount.Empty.AddLine(_stork).AddOne(_stork, CountBox.Adults).WithNote("Fog");
+
+        PhotoCount marked = count.Mark(state);
+
+        Assert.Equal(state, marked.State);
+        Assert.Empty(marked.Lines);
+        Assert.Equal("Fog", marked.Note);
+        Assert.Same(marked, marked.Mark(state));
+    }
+
+    [Theory]
+    [InlineData(PhotoState.NotCounted)]
+    [InlineData(PhotoState.Counted)]
+    public void Only_the_lines_decide_if_a_photo_is_counted(PhotoState state) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhotoCount.Empty.Mark(state));
+
+    [Fact]
+    public void A_new_line_ends_no_birds_and_keeps_the_note()
+    {
+        PhotoCount count = PhotoCount.Empty.Mark(PhotoState.NoBirds).WithNote("Wind").AddLine(_stork);
+
+        Assert.Equal(PhotoState.NotCounted, count.State);
+        Assert.Equal("Wind", count.Note);
+        Assert.Equal(PhotoState.Counted, count.AddOne(_stork, CountBox.Adults).State);
+    }
+
+    [Fact]
+    public void Each_change_of_a_line_keeps_the_note()
+    {
+        PhotoCount count = PhotoCount.Empty.WithNote("Ring").AddLine(_stork).AddLine(_swan);
+
+        Assert.Equal("Ring", count.AddOne(_stork, CountBox.Adults).RemoveLine(_swan).Note);
+    }
+
+    [Fact]
+    public void A_copy_has_the_species_in_the_same_order_with_empty_boxes()
+    {
+        PhotoCount before = PhotoCount.Empty.AddLine(_swan).AddLine(_stork)
+            .SetNumber(_swan, CountBox.Adults, 2).SetNumber(_stork, CountBox.Eggs, 0)
+            .WithNote("Not for the next photo");
+
+        PhotoCount copy = PhotoCount.Empty.WithNote("Mine").CopySpecies(before);
+
+        Assert.Equal([new SpeciesLine(_swan), new SpeciesLine(_stork)], copy.Lines);
+        Assert.Equal("Mine", copy.Note);
+        Assert.Equal(PhotoState.NotCounted, copy.State);
+    }
+
+    [Fact]
+    public void A_copy_never_changes_a_photo_that_has_lines()
+    {
+        PhotoCount before = PhotoCount.Empty.AddLine(_stork);
+        PhotoCount count = PhotoCount.Empty.AddLine(_swan);
+
+        Assert.Same(count, count.CopySpecies(before));
+        // The photo before has nothing to copy, so "No birds" stays.
+        PhotoCount marked = PhotoCount.Empty.Mark(PhotoState.NoBirds);
+        Assert.Same(marked, marked.CopySpecies(PhotoCount.Empty));
+    }
+
+    [Fact]
+    public void A_note_has_500_characters_or_fewer()
+    {
+        string longest = new('æ', 500);
+
+        PhotoCount count = PhotoCount.Empty.WithNote(longest);
+
+        Assert.Equal(longest, count.Note);
+        Assert.Same(count, count.WithNote(longest));
+        Assert.Throws<ArgumentOutOfRangeException>(() => count.WithNote(longest + "x"));
+    }
+
     // Each box changes alone. The two others have other values, so that a mix of the boxes is visible.
     private static void AssertChange(int? before, int? after, Func<PhotoCount, CountBox, PhotoCount> change)
     {

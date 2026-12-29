@@ -12,6 +12,9 @@ internal sealed class CountStore : IDisposable
     // The other type is the check count.
     private const string FirstCount = "first";
 
+    private const string NoBirds = "no birds";
+    private const string NotClear = "not clear";
+
     private readonly Lock _oneAtATime = new();
     private readonly TimeProvider _clock;
     private readonly IReadOnlyList<string> _migrations;
@@ -64,7 +67,16 @@ internal sealed class CountStore : IDisposable
     {
         lock (_oneAtATime)
         {
-            return WithDiskErrors(() => ReadLines(photo, observer, species));
+            return WithDiskErrors(() => ReadCount(photo, observer, species));
+        }
+    }
+
+    /// <summary>Gives the visit folder and the path of each finished photo of a camera folder.</summary>
+    public HashSet<(string VisitFolder, string Path)> FindFinished(string cameraFolder, Observer observer)
+    {
+        lock (_oneAtATime)
+        {
+            return WithDiskErrors(() => ReadFinished(cameraFolder, observer));
         }
     }
 
@@ -72,7 +84,7 @@ internal sealed class CountStore : IDisposable
     {
         lock (_oneAtATime)
         {
-            WithDiskErrors(() => SaveLines(photo, observer, count));
+            WithDiskErrors(() => SaveCount(photo, observer, count));
         }
     }
 
@@ -106,6 +118,16 @@ internal sealed class CountStore : IDisposable
             throw new IOException(error.Message, error);
         }
     }
+
+    // The database has only the states that the user selects. The lines give the two others.
+    private static string? NameOf(PhotoState state) => state switch
+    {
+        PhotoState.NoBirds => NoBirds,
+        PhotoState.NotClear => NotClear,
+        _ => null,
+    };
+
+    private static PhotoState MarkOf(string name) => name == NoBirds ? PhotoState.NoBirds : PhotoState.NotClear;
 
     private static byte[] Bytes(Guid id) => id.ToByteArray(bigEndian: true);
 
@@ -178,14 +200,42 @@ internal sealed class CountStore : IDisposable
         File.Move(incomplete, Path.Combine(CopyFolder, name), overwrite: true);
     }
 
-    private PhotoCount ReadLines(Photo photo, Observer observer, IReadOnlyList<Species> species)
+    private HashSet<(string VisitFolder, string Path)> ReadFinished(string cameraFolder, Observer observer)
     {
+        // This is the rule of PhotoCount.State, for all photos of the camera folder in one step.
         using SqliteCommand command = Command(
             """
-            SELECT species_id, adults, chicks, eggs
-            FROM species_line
-            JOIN result ON result.id = result_id
-            JOIN photo ON photo.id = photo_id
+            SELECT visit_folder, path
+            FROM photo
+            JOIN result ON photo_id = photo.id
+            LEFT JOIN species_line ON result_id = result.id
+            WHERE camera_folder = $camera AND observer_id = $observer AND count_type = $type
+            GROUP BY result.id
+            HAVING state IS NOT NULL
+                OR (count(species_id) > 0 AND min(coalesce(adults, chicks, eggs) IS NOT NULL))
+            """,
+            ("$camera", cameraFolder),
+            ("$observer", Bytes(observer.Id)),
+            ("$type", FirstCount));
+        using SqliteDataReader reader = command.ExecuteReader();
+        HashSet<(string VisitFolder, string Path)> finished = [];
+        while (reader.Read())
+        {
+            finished.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        return finished;
+    }
+
+    private PhotoCount ReadCount(Photo photo, Observer observer, IReadOnlyList<Species> species)
+    {
+        // A photo without lines gives one row, because it can have a state and a note.
+        using SqliteCommand command = Command(
+            """
+            SELECT species_id, adults, chicks, eggs, state, note
+            FROM photo
+            JOIN result ON photo_id = photo.id
+            LEFT JOIN species_line ON result_id = result.id
             WHERE camera_folder = $camera AND visit_folder = $visit AND path = $path
               AND observer_id = $observer AND count_type = $type
             ORDER BY position
@@ -197,8 +247,17 @@ internal sealed class CountStore : IDisposable
             ("$type", FirstCount));
         using SqliteDataReader reader = command.ExecuteReader();
         List<SpeciesLine> lines = [];
+        PhotoState? mark = null;
+        string note = "";
         while (reader.Read())
         {
+            mark = reader.IsDBNull(4) ? null : MarkOf(reader.GetString(4));
+            note = reader.GetString(5);
+            if (reader.IsDBNull(0))
+            {
+                break;
+            }
+
             Guid id = new(reader.GetFieldValue<byte[]>(0), bigEndian: true);
             // Without this line, the next save would remove it from the database.
             Species known = species.FirstOrDefault(one => one.Id == id)
@@ -206,12 +265,14 @@ internal sealed class CountStore : IDisposable
             lines.Add(new SpeciesLine(known, Number(1), Number(2), Number(3)));
         }
 
-        return lines.Count == 0 ? PhotoCount.Empty : new PhotoCount(lines);
+        return lines.Count == 0 && mark is null && note.Length == 0
+            ? PhotoCount.Empty
+            : new PhotoCount(lines, mark, note);
 
         int? Number(int column) => reader.IsDBNull(column) ? null : reader.GetInt32(column);
     }
 
-    private bool SaveLines(Photo photo, Observer observer, PhotoCount count)
+    private bool SaveCount(Photo photo, Observer observer, PhotoCount count)
     {
         // Without "Commit", the end of the block takes all changes back.
         using SqliteTransaction transaction = _connection.BeginTransaction();
@@ -227,15 +288,18 @@ internal sealed class CountStore : IDisposable
             ("$path", photo.Path))!;
         object result = Ask(
             """
-            INSERT INTO result (photo_id, observer_id, count_type, changed_at)
-            VALUES ($photo, $observer, $type, $time)
-            ON CONFLICT (photo_id, observer_id, count_type) DO UPDATE SET changed_at = excluded.changed_at
+            INSERT INTO result (photo_id, observer_id, count_type, changed_at, state, note)
+            VALUES ($photo, $observer, $type, $time, $state, $note)
+            ON CONFLICT (photo_id, observer_id, count_type)
+            DO UPDATE SET changed_at = excluded.changed_at, state = excluded.state, note = excluded.note
             RETURNING id
             """,
             ("$photo", savedPhoto),
             ("$observer", Bytes(observer.Id)),
             ("$type", FirstCount),
-            ("$time", _clock.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)))!;
+            ("$time", _clock.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)),
+            ("$state", NameOf(count.State)),
+            ("$note", count.Note))!;
         Execute("DELETE FROM species_line WHERE result_id = $result", ("$result", result));
         foreach ((int position, SpeciesLine line) in count.Lines.Index())
         {

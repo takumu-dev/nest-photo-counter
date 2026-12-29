@@ -261,6 +261,127 @@ public sealed class CountStoreTests : IDisposable
         Assert.Equal(DatabaseState.Newer, await old.OpenDatabaseAsync());
     }
 
+    [Theory]
+    [InlineData(PhotoState.NoBirds)]
+    [InlineData(PhotoState.NotClear)]
+    public async Task The_state_is_there_after_a_restart_and_its_lines_are_gone(PhotoState state)
+    {
+        AppService service = await StartAsync();
+        Photo photo = await PhotoAsync(service);
+        PhotoCount count = CountOf(service, adults: 3);
+        await service.SaveCountAsync(photo, count);
+        await service.SaveCountAsync(photo, count.Mark(state));
+        service.Dispose();
+
+        AppService next = await StartAsync();
+        PhotoCount read = await next.ReadCountAsync(await PhotoAsync(next));
+
+        Assert.Equal(state, read.State);
+        Assert.Empty(read.Lines);
+        Assert.Equal(0L, Ask(next, "SELECT count(*) FROM species_line"));
+    }
+
+    [Fact]
+    public async Task A_note_is_the_same_after_a_restart()
+    {
+        const string Note = " She said \"3 eggs\", it's ; -- 'æøå ÆØÅ'\r\nline 2\n\n\tline 4 🐣 ";
+        AppService service = await StartAsync();
+        Photo photo = await PhotoAsync(service);
+        // A note is possible in each state, also without a count.
+        await service.SaveCountAsync(photo, PhotoCount.Empty.WithNote("The user continues to type."));
+        await service.SaveCountAsync(photo, PhotoCount.Empty.WithNote(Note));
+        await service.SaveCountAsync(
+            await PhotoAsync(service, index: 1), CountOf(service, adults: 1).WithNote(new string('å', 500)));
+        service.Dispose();
+
+        AppService next = await StartAsync();
+
+        PhotoCount read = await next.ReadCountAsync(await PhotoAsync(next));
+        Assert.Equal(Note, read.Note);
+        Assert.Equal(PhotoState.NotCounted, read.State);
+        PhotoCount other = await next.ReadCountAsync(await PhotoAsync(next, index: 1));
+        Assert.Equal(new string('å', 500), other.Note);
+        Assert.Equal(1, other.Lines[0].Adults);
+    }
+
+    [Fact]
+    public async Task The_app_finds_the_finished_photos_of_one_camera_folder()
+    {
+        for (int day = 1; day <= 5; day++)
+        {
+            _root.AddPhoto($"{Camera}/2026-07-0{day}/IMG_0001.JPG", $"2026:07:0{day} 08:00:00");
+        }
+
+        AppService service = await StartAsync();
+        PhotoCount counted = CountOf(service, adults: 0);
+        PhotoCount[] counts =
+        [
+            counted,
+            PhotoCount.Empty.Mark(PhotoState.NoBirds),
+            PhotoCount.Empty.Mark(PhotoState.NotClear),
+            // These three are not finished. Nobody opened the last photo.
+            PhotoCount.Empty.WithNote("Only a note"),
+            counted.AddLine(service.Species[1]),
+            counted.RemoveLine(service.Species[0]),
+        ];
+        CameraFolder folder = await service.OpenCameraFolderAsync(
+            _root.Folder, Camera, null, TestContext.Current.CancellationToken);
+        foreach ((int index, PhotoCount count) in counts.Index())
+        {
+            await service.SaveCountAsync(folder.Photos[index], count);
+        }
+
+        // Another camera has a photo with the same visit folder and the same name.
+        await service.SaveCountAsync(await PhotoAsync(service, "CAM02_SiteB"), counted.AddLine(service.Species[1]));
+        IReadOnlySet<Photo> finished = await service.FindFinishedPhotosAsync(folder);
+
+        Assert.Equal(7, folder.Photos.Count);
+        Assert.Equal(folder.Photos.Take(3), folder.Photos.Where(finished.Contains));
+    }
+
+    [Fact]
+    public async Task The_counts_of_the_first_version_are_there_after_the_migration()
+    {
+        AppService old = await StartAsync([Migrations.All[0]]);
+        await using (SqliteCommand command = old.Store.Connection.CreateCommand())
+        {
+            command.CommandText =
+                """
+                INSERT INTO photo VALUES (1, $camera, '2026-06-14', 'IMG_0001.JPG');
+                INSERT INTO result VALUES (1, 1, $observer, 'first', '2026-06-14T10:00:00Z');
+                INSERT INTO species_line VALUES (1, $species, 0, 7, NULL, 0);
+                """;
+            command.Parameters.AddWithValue("$camera", Camera);
+            command.Parameters.AddWithValue("$observer", old.Observer.Id.ToByteArray(bigEndian: true));
+            command.Parameters.AddWithValue("$species", old.Species[0].Id.ToByteArray(bigEndian: true));
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        old.Dispose();
+        AppService service = await StartAsync();
+        PhotoCount read = await service.ReadCountAsync(await PhotoAsync(service));
+
+        Assert.Equal([new SpeciesLine(service.Species[0], 7, null, 0)], read.Lines);
+        Assert.Equal(PhotoState.Counted, read.State);
+        Assert.Equal("", read.Note);
+    }
+
+    [Fact]
+    public async Task A_photo_that_the_app_cannot_read_is_still_there_until_its_file_is_gone()
+    {
+        AppService service = await StartAsync();
+        Photo photo = await PhotoAsync(service);
+        string file = Path.Combine(_root.Folder, Camera, "2026-06-14", "IMG_0001.JPG");
+        await using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(await service.IsPhotoThereAsync(photo));
+        }
+
+        Directory.Delete(_root.Folder, recursive: true);
+
+        Assert.False(await service.IsPhotoThereAsync(photo));
+    }
+
     private static PhotoCount CountOf(AppService service, int adults) =>
         PhotoCount.Empty.AddLine(service.Species[0]).SetNumber(service.Species[0], CountBox.Adults, adults);
 

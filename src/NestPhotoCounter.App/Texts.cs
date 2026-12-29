@@ -28,14 +28,41 @@ internal static class Texts
     public const string RemoveEgg = "− Egg";
     public const string RemoveLine = "Remove line";
     public const string EmptyBox = "–";
+    public const string State = "State";
+    public const string NotCounted = "Not counted";
+    public const string LineIsEmpty = "Not counted: a species has no number";
+    public const string Counted = "Counted";
+    public const string NoBirds = "No birds";
+    public const string NotClear = "Not clear";
+    public const string CopySpecies = "Copy species";
+    public const string Undo = "Undo";
+    public const string DeleteKey = "Del";
+    public const string UndoKey = "Ctrl+Z";
+    public const string EscapeKey = "Esc";
+    public const string EnterKey = "Enter";
+    public const string NextNotFinished = "Next not finished";
+    public const string Larger = "Larger photo";
+    public const string Note = "Note";
+    public const string NotePlaceholder = "Note (M)";
+    public const string RemoveLines = "Remove the lines";
+    public const string KeepLines = "Keep the lines";
+    public const string NoteIsFull = "The note is full. It can have 500 characters.";
+    public const string CopyNeedsNoLines = "This photo already has species. The app copied nothing.";
+    public const string NothingToCopy = "The photo before this one has no species to copy.";
+    public const string NothingToUndo = "There is no change to undo since the start of the app.";
+    public const string OthersAreFinished = "All other photos of this camera folder are finished.";
+    public const string AllAreFinished = "All photos of this camera folder are finished.";
+
+    public const string UndoPhotoIsGone =
+        "The last change belongs to a photo that is not in this camera folder now. The app cannot undo it.";
+
     public const string NoLines = "Press the key of a species to start.";
     public const string Saving = "Saving…";
     public const string Saved = "Saved";
 
     public const string Keys =
-        "A, C, E: one adult, chick or egg more. With Shift: one less\n"
-        + "Tab: type a number. Enter: back to the keys\nDelete: remove the selected line\n"
-        + "Space or right arrow: next photo. Left arrow: previous";
+        "Shift with A, C or E: one less. Tab: type a number\n"
+        + "Enter: back to the keys. Shift and Enter: new line in the note";
 
     public const string Start = "Select the folder that contains the camera folders.";
     public const string NoCameraFolders = "This folder contains no camera folders. Select the folder above them.";
@@ -50,7 +77,10 @@ internal static class Texts
         "A newer version of the app made the counts on this computer. Use that version. This version does not "
         + "change the counts.";
 
-    public const string Damaged = "The app cannot show this photo. The file is damaged or is not a JPEG photo.";
+    public const string MarkNotClear = "You can mark it as \"Not clear\" and write a note.";
+
+    public const string Damaged = "The app cannot show this photo. The file is damaged or is not a JPEG photo. "
+        + MarkNotClear;
 
     public const string Incomplete = "This photo is not complete. A part of the picture is missing.";
 
@@ -66,6 +96,15 @@ internal static class Texts
 
     public static string CannotRead(string reason) =>
         $"The app cannot read this. Make sure that the disk is connected, and try again.\n\n{reason}";
+
+    public static string CannotReadPhoto(string reason) =>
+        $"The app cannot read this photo, but its file is on the disk. {MarkNotClear}\n\n{reason}";
+
+    public static string NotFinished(string photo, IEnumerable<string> species) =>
+        $"The photo {photo} is not finished. No number for: {string.Join(", ", species)}";
+
+    public static string RemoveLinesQuestion(string state) =>
+        $"This photo has species lines. \"{state}\" removes all of them.";
 
     public static string CannotOpenDatabase(string folder, string reason) =>
         $"The app cannot open the saved counts in the folder {folder}. You cannot count now. The app did not change "

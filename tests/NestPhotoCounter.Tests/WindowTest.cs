@@ -4,6 +4,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.VisualTree;
+using Microsoft.Data.Sqlite;
 using NestPhotoCounter.App;
 using NestPhotoCounter.Core;
 using Xunit;
@@ -14,6 +16,9 @@ namespace NestPhotoCounter.Tests;
 public abstract class WindowTest : IAsyncDisposable
 {
     protected const string Camera = "CAM01_SiteA";
+    protected const string Stork = "White stork";
+    protected const string Swan = "Mute swan";
+    protected const string Osprey = "Osprey";
     private readonly List<AppService> _services = [];
 
     protected WindowTest() => Restart();
@@ -108,8 +113,94 @@ public abstract class WindowTest : IAsyncDisposable
         long start = Stopwatch.GetTimestamp();
         while (!condition())
         {
-            Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "The window did not change in time.");
+            Assert.True(
+                Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "The window did not change in time.");
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
+    }
+
+    /// <summary>The lines on the screen: the name, and "_" for each empty box.</summary>
+    private protected string[] Lines() =>
+        [
+            .. LineBorders().Select(border =>
+            {
+                string name = ((LineViewModel)border.DataContext!).Species.Name;
+                IEnumerable<string> boxes = border.GetVisualDescendants().OfType<NumberBox>()
+                    .Select(box => string.IsNullOrEmpty(box.Text) ? "_" : box.Text);
+                return $"{name}: {string.Join(' ', boxes)}";
+            }),
+        ];
+
+    private protected string? SelectedLine() =>
+        LineBorders().SingleOrDefault(border => border.Classes.Contains("selected"))?.DataContext is LineViewModel line
+            ? line.Species.Name
+            : null;
+
+    private protected void AssertSelectedLineIsVisible(string name)
+    {
+        Border line = Assert.Single(LineBorders(), border => border.Classes.Contains("selected"));
+        Assert.Equal(name, ((LineViewModel)line.DataContext!).Species.Name);
+        ScrollViewer area = Find<ScrollViewer>("LinesArea");
+        double top = line.TranslatePoint(default, area)!.Value.Y;
+        Assert.InRange(top, 0, area.Bounds.Height - line.Bounds.Height);
+    }
+
+    private protected Border[] LineBorders()
+    {
+        Window.UpdateLayout();
+        return
+        [
+            .. Find<ItemsControl>("Lines").GetVisualDescendants().OfType<Border>()
+                .Where(border => border.Classes.Contains("line")),
+        ];
+    }
+
+    private protected Button SpeciesButton(string name) =>
+        Find<ItemsControl>("SpeciesKeys").GetVisualDescendants().OfType<Button>()
+            .Single(button => button.DataContext is Species species && species.Name == name);
+
+    private protected bool IsNotSaved() => Text("SaveState")?.StartsWith("Not saved", StringComparison.Ordinal) == true;
+
+    private protected Task WaitForSavedAsync() => WaitForAsync(() => Text("SaveState") == Texts.Saved);
+
+    /// <summary>Each save of a line stops in the middle of its transaction until the test releases it.</summary>
+    private protected SemaphoreSlim HoldSaves()
+    {
+        SemaphoreSlim gate = new(0);
+        SqliteConnection connection = Service.Store.Connection;
+        connection.CreateFunction("hold", () => gate.Wait(TimeSpan.FromSeconds(20)));
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText =
+            "CREATE TEMP TRIGGER hold AFTER INSERT ON main.species_line BEGIN SELECT hold(); END";
+        command.ExecuteNonQuery();
+        return gate;
+    }
+
+    /// <summary>Makes each read of a count fail. Call this only when the app does not save.</summary>
+    private protected void SetReadsFail(bool fail)
+    {
+        using SqliteCommand command = Service.Store.Connection.CreateCommand();
+        if (fail)
+        {
+            command.CommandText = "ALTER TABLE main.result RENAME TO other";
+        }
+        else
+        {
+            command.CommandText = "ALTER TABLE main.other RENAME TO result";
+        }
+
+        command.ExecuteNonQuery();
+    }
+
+    private protected void PressShift(PhysicalKey key)
+    {
+        Window.KeyPressQwerty(key, RawInputModifiers.Shift);
+        Window.KeyReleaseQwerty(key, RawInputModifiers.Shift);
+    }
+
+    private protected void PressUndo()
+    {
+        Window.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
+        Window.KeyReleaseQwerty(PhysicalKey.Z, RawInputModifiers.Control);
     }
 }

@@ -17,10 +17,6 @@ namespace NestPhotoCounter.Tests;
 /// <summary>Counting in the main window, with the keys of section 5.3 of the specification.</summary>
 public sealed class CountingWindowTests : WindowTest
 {
-    private const string Stork = "White stork";
-    private const string Swan = "Mute swan";
-    private const string Osprey = "Osprey";
-
     [AvaloniaFact]
     public async Task The_keys_count_several_species_and_the_counts_are_there_after_a_restart()
     {
@@ -166,7 +162,7 @@ public sealed class CountingWindowTests : WindowTest
     }
 
     [AvaloniaFact]
-    public async Task The_clipboard_and_the_undo_of_a_text_do_not_change_a_box()
+    public async Task The_clipboard_does_not_change_a_box()
     {
         AddThreeVisits();
         await OpenAsync(Camera);
@@ -175,7 +171,6 @@ public sealed class CountingWindowTests : WindowTest
         await Window.Clipboard!.SetTextAsync("abc");
 
         Window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.Control);
-        Window.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
         await SettleAsync();
 
         Assert.Equal([$"{Stork}: 12 _ _"], Lines());
@@ -574,68 +569,5 @@ public sealed class CountingWindowTests : WindowTest
         Window.Show();
         await Window.Started;
         Assert.Equal(Texts.NewerDatabase, Text("Message"));
-    }
-
-    /// <summary>The lines on the screen: the name, and "_" for each empty box.</summary>
-    private string[] Lines() =>
-        [
-            .. LineBorders().Select(border =>
-            {
-                string name = ((LineViewModel)border.DataContext!).Species.Name;
-                IEnumerable<string> boxes = border.GetVisualDescendants().OfType<NumberBox>()
-                    .Select(box => string.IsNullOrEmpty(box.Text) ? "_" : box.Text);
-                return $"{name}: {string.Join(' ', boxes)}";
-            }),
-        ];
-
-    private string? SelectedLine() =>
-        LineBorders().SingleOrDefault(border => border.Classes.Contains("selected"))?.DataContext is LineViewModel line
-            ? line.Species.Name
-            : null;
-
-    private void AssertSelectedLineIsVisible(string name)
-    {
-        Border line = Assert.Single(LineBorders(), border => border.Classes.Contains("selected"));
-        Assert.Equal(name, ((LineViewModel)line.DataContext!).Species.Name);
-        ScrollViewer area = Find<ScrollViewer>("LinesArea");
-        double top = line.TranslatePoint(default, area)!.Value.Y;
-        Assert.InRange(top, 0, area.Bounds.Height - line.Bounds.Height);
-    }
-
-    private Border[] LineBorders()
-    {
-        Window.UpdateLayout();
-        return
-        [
-            .. Find<ItemsControl>("Lines").GetVisualDescendants().OfType<Border>()
-                .Where(border => border.Classes.Contains("line")),
-        ];
-    }
-
-    private Button SpeciesButton(string name) =>
-        Find<ItemsControl>("SpeciesKeys").GetVisualDescendants().OfType<Button>()
-            .Single(button => button.DataContext is Species species && species.Name == name);
-
-    private bool IsNotSaved() => Text("SaveState")?.StartsWith("Not saved", StringComparison.Ordinal) == true;
-
-    private Task WaitForSavedAsync() => WaitForAsync(() => Text("SaveState") == Texts.Saved);
-
-    /// <summary>Each save of a line stops in the middle of its transaction until the test releases it.</summary>
-    private SemaphoreSlim HoldSaves()
-    {
-        SemaphoreSlim gate = new(0);
-        SqliteConnection connection = Service.Store.Connection;
-        connection.CreateFunction("hold", () => gate.Wait(TimeSpan.FromSeconds(20)));
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText =
-            "CREATE TEMP TRIGGER hold AFTER INSERT ON main.species_line BEGIN SELECT hold(); END";
-        command.ExecuteNonQuery();
-        return gate;
-    }
-
-    private void PressShift(PhysicalKey key)
-    {
-        Window.KeyPressQwerty(key, RawInputModifiers.Shift);
-        Window.KeyReleaseQwerty(key, RawInputModifiers.Shift);
     }
 }
