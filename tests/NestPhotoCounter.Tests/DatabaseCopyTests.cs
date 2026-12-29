@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.Data.Sqlite;
 using NestPhotoCounter.Core;
 using Xunit;
 
@@ -32,7 +31,7 @@ public sealed class DatabaseCopyTests : IDisposable
             await StartAndSaveAsync(start);
         }
 
-        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11], await NumbersInCopiesAsync());
+        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11], NumbersInCopies());
     }
 
     [Fact]
@@ -51,12 +50,7 @@ public sealed class DatabaseCopyTests : IDisposable
         await StartAndSaveAsync(2);
         string file = Assert.Single(Directory.GetFiles(CopyFolder));
 
-        await using SqliteConnection copy = new($"Data Source={file};Mode=ReadOnly;Pooling=False");
-        await copy.OpenAsync(TestContext.Current.CancellationToken);
-        await using SqliteCommand command = copy.CreateCommand();
-        command.CommandText = "PRAGMA integrity_check";
-
-        Assert.Equal("ok", await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("ok", Database.Ask(file, "PRAGMA integrity_check"));
         Assert.Equal([file], Directory.GetFiles(CopyFolder));
     }
 
@@ -84,7 +78,7 @@ public sealed class DatabaseCopyTests : IDisposable
 
         await StartAndSaveAsync(2);
 
-        Assert.Equal([1], await NumbersInCopiesAsync());
+        Assert.Equal([1], NumbersInCopies());
         Assert.Single(Directory.GetFiles(CopyFolder));
     }
 
@@ -116,7 +110,7 @@ public sealed class DatabaseCopyTests : IDisposable
 
         // The next start removes it.
         Assert.Null(service.CopyError);
-        Assert.Contains(10, await NumbersInCopiesAsync());
+        Assert.Contains(10, NumbersInCopies());
     }
 
     [Fact]
@@ -139,30 +133,19 @@ public sealed class DatabaseCopyTests : IDisposable
         await Assert.ThrowsAsync<IOException>(next.OpenDatabaseAsync);
 
         Assert.Equal(before, CopyNames());
-        Assert.Equal(11, (await NumbersInCopiesAsync())[^1]);
+        Assert.Equal(11, (NumbersInCopies())[^1]);
     }
 
     private string[] CopyNames() =>
         [.. Directory.GetFiles(CopyFolder).Select(file => Path.GetFileName(file)!).Order(StringComparer.Ordinal)];
 
     /// <summary>Opens each copy, and gives the number of adults that it contains.</summary>
-    private async Task<IReadOnlyList<int>> NumbersInCopiesAsync()
-    {
-        List<int> numbers = [];
-        foreach (string name in CopyNames())
-        {
-            Assert.EndsWith(".sqlite", name, StringComparison.Ordinal);
-            string file = Path.Combine(CopyFolder, name);
-            await using SqliteConnection connection = new($"Data Source={file};Mode=ReadOnly;Pooling=False");
-            await connection.OpenAsync(TestContext.Current.CancellationToken);
-            await using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "SELECT adults FROM species_line";
-            object? number = await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
-            numbers.Add(Convert.ToInt32(number, CultureInfo.InvariantCulture));
-        }
-
-        return numbers;
-    }
+    private IReadOnlyList<int> NumbersInCopies() =>
+        [
+            .. CopyNames().Select(name => Convert.ToInt32(
+                Database.Ask(Path.Combine(CopyFolder, name), "SELECT adults FROM species_line"),
+                CultureInfo.InvariantCulture)),
+        ];
 
     private AppService Track(AppService service)
     {

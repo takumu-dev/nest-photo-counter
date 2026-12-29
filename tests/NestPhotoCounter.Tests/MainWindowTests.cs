@@ -138,6 +138,7 @@ public sealed class MainWindowTests : WindowTest
         }
 
         // Only the bottom of the picture can be missing. There the message hides no birds.
+        Window.UpdateLayout();
         Control message = Find<TextBlock>("Message");
         Control area = Find<Panel>("PhotoArea");
         Assert.True(message.TranslatePoint(default, area)!.Value.Y > area.Bounds.Height * 0.8);
@@ -216,8 +217,9 @@ public sealed class MainWindowTests : WindowTest
 
         Assert.Equal($"{Texts.OutsideVisitFolders(1)}\n\n{Texts.UnreadablePhotos(1)}", Text("Notice"));
 
+        // "My work" does not read the photos.
         await Window.OpenPhotoRootAsync(Root.Folder);
-        Assert.Null(Text("Notice"));
+        Assert.Equal(Texts.OutsideVisitFolders(1), Text("Notice"));
     }
 
     [AvaloniaFact]

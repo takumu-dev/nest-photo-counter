@@ -212,11 +212,9 @@ public sealed class CountStoreTests : IDisposable
         Assert.Equal(0L, Ask(service, "SELECT count(size) FROM photo"));
         string copy = Assert.Single(Directory.GetFiles(service.Store.CopyFolder));
         Assert.EndsWith(".sqlite", copy, StringComparison.Ordinal);
-        await using SqliteConnection connection = new($"Data Source={copy};Mode=ReadOnly;Pooling=False");
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(7L, Ask(connection, "SELECT adults FROM species_line"));
-        Assert.Equal((long)Migrations.All.Count, Ask(connection, "PRAGMA user_version"));
-        Assert.Equal(0L, Ask(connection, "SELECT count(*) FROM pragma_table_info('photo') WHERE name = 'size'"));
+        Assert.Equal(7L, Database.Ask(copy, "SELECT adults FROM species_line"));
+        Assert.Equal((long)Migrations.All.Count, Database.Ask(copy, "PRAGMA user_version"));
+        Assert.Equal(0L, Database.Ask(copy, "SELECT count(*) FROM pragma_table_info('photo') WHERE name = 'size'"));
     }
 
     [Fact]
@@ -384,16 +382,8 @@ public sealed class CountStoreTests : IDisposable
     private static PhotoCount CountOf(AppService service, int adults) =>
         PhotoCount.Empty.AddLine(service.Species[0]).SetNumber(service.Species[0], CountBox.Adults, adults);
 
-    private static object? Ask(AppService service, string question) => Ask(service.Store.Connection, question);
-
-    private static object? Ask(SqliteConnection connection, string question)
-    {
-        using SqliteCommand command = connection.CreateCommand();
-#pragma warning disable CA2100 // The text comes from this test and not from a user.
-        command.CommandText = question;
-#pragma warning restore CA2100
-        return command.ExecuteScalar();
-    }
+    private static object? Ask(AppService service, string question) =>
+        Database.Ask(service.Store.Connection, question);
 
     private AppService Track(AppService service)
     {
