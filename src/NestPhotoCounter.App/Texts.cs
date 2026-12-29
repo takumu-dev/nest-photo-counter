@@ -66,6 +66,7 @@ internal static class Texts
     public const string LastPhoto = "Last photo";
     public const string PhotoFolder = "Photo folder";
     public const string Continue = "Yes, continue at the last photo";
+    public const string VisitIsGone = "This visit folder is not in the camera folder now.";
     public const string LastPhotoIsGone = "The last photo is not in this camera folder now.";
 
     public const string UndoPhotoIsGone =

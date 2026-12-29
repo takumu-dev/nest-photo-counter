@@ -16,11 +16,12 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     private static readonly TimeSpan _betweenLooksAtDisk = TimeSpan.FromSeconds(1);
 
-    private CancellationTokenSource _work = new();
+    private CancellationTokenSource _loading = new();
     private CancellationTokenSource _wait = new();
 
     // The photo that shows when its disk is back.
     private Photo? _waitsFor;
+    private Photo? _lastVisible;
     private CameraFolder? _folder;
     private int _index;
 
@@ -125,8 +126,11 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     /// </summary>
     public async Task OpenPhotoRootAsync(string path)
     {
-        // The same disk can have another letter after a restart. The app then continues at the same photo.
-        if (_waitsFor?.InPhotoRoot(path) is { } photo && await service.IsPhotoThereAsync(photo))
+        // The same disk can come back with another letter. The app then continues at the same photo.
+        if ((_waitsFor ?? _lastVisible) is { } last
+            && !await service.IsFolderThereAsync(last.PhotoRoot)
+            && last.InPhotoRoot(path) is var photo
+            && await service.IsPhotoThereAsync(photo))
         {
             await ShowAgainAsync(photo, Texts.LastPhotoIsGone);
         }
@@ -150,14 +154,14 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     /// photo. It gives false if the user must try again.
     /// </summary>
     public async Task<bool> OpenCameraFolderAsync(
-        string name, string? visit = null, Photo? start = null, string? startIsGone = null)
+        string name, string? visit = null, Photo? start = null, string? goneHint = null)
     {
         if (!await LeavePhotoAsync())
         {
             return false;
         }
 
-        CancellationToken stop = StartWork();
+        CancellationToken stop = StartLoading();
         Show(null, message: null);
         Progress<int> progress = new(count =>
         {
@@ -175,7 +179,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         catch (Exception error) when (IsExpected(error))
         {
             await ShowErrorAsync(
-                error, name, start, () => OpenCameraFolderAsync(name, visit, start, startIsGone), stop);
+                error, name, start, () => OpenCameraFolderAsync(name, visit, start, goneHint), stop);
             return stop.IsCancellationRequested;
         }
 
@@ -185,14 +189,14 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
 
         _folder = folder;
-        Notice = NoticeOf(folder);
+        Notice = NoticeOf(folder.OutsideVisitFolders, folder.UnreadablePhotos);
         int index = start is null ? -1 : IndexOf(start);
         string? hint = null;
         if (start is not null && index < 0)
         {
             // The disk is there, but not the photo. Its changes must not block those before them.
             Count.Forget(start);
-            hint = startIsGone;
+            hint = goneHint;
         }
 
         if (folder.Photos.Count == 0)
@@ -206,9 +210,9 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             try
             {
                 // The user can open another folder during this wait.
-                (index, string? isFinished) = FirstNotFinished(
+                (index, string? finishedHint) = FirstNotFinished(
                     folder.Photos, await service.FindFinishedPhotosAsync(folder), visit);
-                hint ??= isFinished;
+                hint ??= finishedHint;
             }
             catch (Exception error) when (IsExpected(error) || IsClosed(error, stop))
             {
@@ -343,6 +347,12 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             return;
         }
 
+        // The disk can have another letter since this change.
+        if (changed.InPhotoRoot(PhotoRoot!) is var here && await service.IsPhotoThereAsync(here))
+        {
+            changed = here;
+        }
+
         if (changed.IsSameAs(Photo))
         {
             Count.Hint = null;
@@ -361,8 +371,8 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     public void Dispose()
     {
-        _work.Cancel();
-        _work.Dispose();
+        _loading.Cancel();
+        _loading.Dispose();
         _wait.Cancel();
         _wait.Dispose();
         Picture?.Dispose();
@@ -395,7 +405,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
         // Without a photo, the visit folder is gone since the user saw "My work".
         return photos.Length == 0
-            ? (0, null)
+            ? (0, Texts.VisitIsGone)
             : (photos[0].Index, visit is null ? Texts.AllAreFinished : Texts.VisitIsFinished);
     }
 
@@ -414,7 +424,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
 
         Photo? from = Photo;
-        CancellationToken stop = StartWork();
+        CancellationToken stop = StartLoading();
         if (!await OpenFoldersAsync(path, waitsFor: null, () => OpenWorkAsync(path), stop))
         {
             return;
@@ -423,15 +433,16 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         Show(null, Texts.FindingPhotos);
         try
         {
-            IReadOnlyList<WorkRow> work = WorkRow.Of(await service.FindWorkAsync(path, stop));
+            IReadOnlyList<CameraWork> cameras = await service.FindWorkAsync(path, stop);
             if (!stop.IsCancellationRequested)
             {
+                IReadOnlyList<WorkRow> work = WorkRow.Of(cameras);
                 FirstRow = work.FirstOrDefault(row => row.Camera == from?.CameraFolder && row.Visit == from.VisitFolder)
                     ?? work.FirstOrDefault(row => row.HasPhotos && !row.IsFinished)
                     ?? work[0];
                 AllWork = Texts.Finished(
-                    work.Where(row => row.IsCamera).Sum(row => row.Finished),
-                    work.Where(row => row.IsCamera).Sum(row => row.Photos));
+                    cameras.Sum(camera => camera.Finished), cameras.Sum(camera => camera.Photos));
+                Notice = NoticeOf(cameras.Sum(camera => camera.OutsideVisitFolders), unreadablePhotos: 0);
                 Show(null, message: null, work: work);
             }
         }
@@ -474,7 +485,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     }
 
     // Shows a photo of the open camera folder, of another one, or of another photo root.
-    private async Task ShowAgainAsync(Photo photo, string isGone)
+    private async Task ShowAgainAsync(Photo photo, string goneHint)
     {
         if (IndexOf(photo) is >= 0 and int index)
         {
@@ -486,19 +497,19 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         {
             if (!await LeavePhotoAsync()
                 || !await OpenFoldersAsync(
-                    photo.PhotoRoot, photo, () => ShowAgainAsync(photo, isGone), StartWork()))
+                    photo.PhotoRoot, photo, () => ShowAgainAsync(photo, goneHint), StartLoading()))
             {
                 return;
             }
         }
 
-        await OpenCameraFolderAsync(photo.CameraFolder, start: photo, startIsGone: isGone);
+        await OpenCameraFolderAsync(photo.CameraFolder, start: photo, goneHint: goneHint);
     }
 
     private async Task GoToAsync(int index)
     {
         StopWaiting();
-        CancellationToken stop = _work.Token;
+        CancellationToken stop = _loading.Token;
         if (await LeavePhotoAsync() && !stop.IsCancellationRequested)
         {
             await ShowPhotoAsync(index, stop);
@@ -510,7 +521,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     private async Task<T?> ReadAsync<T>(Task<T> reading)
         where T : class
     {
-        CancellationToken stop = _work.Token;
+        CancellationToken stop = _loading.Token;
         IsBusy = true;
         try
         {
@@ -549,16 +560,16 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         return isSaved;
     }
 
-    private CancellationToken StartWork()
+    private CancellationToken StartLoading()
     {
         StopWaiting();
-        _work.Cancel();
-        _work.Dispose();
-        _work = new CancellationTokenSource();
+        _loading.Cancel();
+        _loading.Dispose();
+        _loading = new CancellationTokenSource();
         IsBusy = true;
         _folder = null;
         Notice = CopyNotice;
-        return _work.Token;
+        return _loading.Token;
     }
 
     private void StopWaiting()
@@ -649,6 +660,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         _index = index;
         string hints = string.Join('\n', new[] { hint, _leftNotFinished, lastPhotoError }.OfType<string>());
         _leftNotFinished = null;
+        _lastVisible = photo;
         Show(photo, message, picture, count, canMark, hints.Length > 0 ? hints : null);
         IsBusy = false;
         if (!canMark)
@@ -660,7 +672,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
     // Gives a message if the app cannot save the photo. The user can count, so this does not stop them.
     private async Task<string?> SaveLastPhotoAsync(Photo photo)
     {
-        CancellationToken stop = _work.Token;
+        CancellationToken stop = _loading.Token;
         try
         {
             await service.SaveLastPhotoAsync(photo);
@@ -674,7 +686,7 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
 
     private string? CopyNotice => service.CopyError is { } reason ? Texts.NoCopy(reason) : null;
 
-    private string? NoticeOf(CameraFolder folder)
+    private string? NoticeOf(int outsideVisitFolders, int unreadablePhotos)
     {
         List<string> notices = [];
         if (CopyNotice is { } noCopy)
@@ -682,14 +694,14 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
             notices.Add(noCopy);
         }
 
-        if (folder.OutsideVisitFolders > 0)
+        if (outsideVisitFolders > 0)
         {
-            notices.Add(Texts.OutsideVisitFolders(folder.OutsideVisitFolders));
+            notices.Add(Texts.OutsideVisitFolders(outsideVisitFolders));
         }
 
-        if (folder.UnreadablePhotos > 0)
+        if (unreadablePhotos > 0)
         {
-            notices.Add(Texts.UnreadablePhotos(folder.UnreadablePhotos));
+            notices.Add(Texts.UnreadablePhotos(unreadablePhotos));
         }
 
         return notices.Count > 0 ? string.Join("\n\n", notices) : null;

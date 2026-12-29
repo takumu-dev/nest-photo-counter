@@ -80,10 +80,12 @@ public sealed class DatabaseCopyTests : IDisposable
         Directory.CreateDirectory(CopyFolder);
         string part = Path.Combine(CopyFolder, "sample-season_copy-000007_2026-06-14_11-00-00.sqlite.incomplete");
         await File.WriteAllTextAsync(part, "part", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync($"{part}-journal", "part", TestContext.Current.CancellationToken);
 
         await StartAndSaveAsync(2);
 
         Assert.Equal([1], await NumbersInCopiesAsync());
+        Assert.Single(Directory.GetFiles(CopyFolder));
     }
 
     [Fact]

@@ -19,7 +19,8 @@ internal sealed class DatabaseCopies(string folder, TimeProvider clock)
     public void MakeOfStart(SqliteConnection database)
     {
         Directory.CreateDirectory(folder);
-        foreach (string part in Directory.GetFiles(folder, $"*{Incomplete}"))
+        // SQLite has its own file next to the one that it writes.
+        foreach (string part in Directory.GetFiles(folder, $"*{Incomplete}*"))
         {
             File.Delete(part);
         }

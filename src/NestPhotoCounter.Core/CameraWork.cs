@@ -3,8 +3,9 @@ namespace NestPhotoCounter.Core;
 /// <summary>The progress of the observer in one camera folder.</summary>
 /// <param name="Name">The name of the folder.</param>
 /// <param name="Visits">The visit folders that contain photos, by name.</param>
+/// <param name="OutsideVisitFolders">The number of photos that are in no visit folder. The app does not show them.</param>
 /// <param name="IsReadable">False if the app cannot open the folder. It then has no visits.</param>
-public sealed record CameraWork(string Name, IReadOnlyList<VisitWork> Visits, bool IsReadable = true)
+public sealed record CameraWork(string Name, IReadOnlyList<VisitWork> Visits, int OutsideVisitFolders = 0, bool IsReadable = true)
 {
     /// <summary>The number of finished photos.</summary>
     public int Finished => Visits.Sum(visit => visit.Finished);

@@ -27,6 +27,7 @@ internal sealed class FastCounter(string photoRoot, string dataFolder, int seed,
 
     private readonly Random _random = new(seed);
     private readonly AppService _service = new(dataFolder);
+    private readonly Dictionary<string, IReadOnlyList<Photo>> _photos = [];
     private MainWindow _window = null!;
     private int _changes;
 
@@ -109,12 +110,12 @@ internal sealed class FastCounter(string photoRoot, string dataFolder, int seed,
     {
         foreach (string camera in await _service.FindCameraFoldersAsync(photoRoot))
         {
-            foreach (Photo photo in (await _service.OpenCameraFolderAsync(photoRoot, camera)).Photos)
+            foreach (Photo photo in await PhotosAsync(camera))
             {
                 PhotoCount count = await _service.ReadCountAsync(photo);
                 if (!ReferenceEquals(count, PhotoCount.Empty))
                 {
-                    Tell($"COUNT {photo.CameraFolder} / {photo.VisitFolder} / {photo.Path}\t{TextOf(count)}");
+                    Tell($"COUNT {NameOf(photo)}\t{TextOf(count)}");
                 }
             }
         }
@@ -131,7 +132,10 @@ internal sealed class FastCounter(string photoRoot, string dataFolder, int seed,
             copy.Open();
             using SqliteCommand command = copy.CreateCommand();
             command.CommandText = "PRAGMA integrity_check";
-            damaged += command.ExecuteScalar() is "ok" ? 0 : 1;
+            bool isGood = command.ExecuteScalar() is "ok";
+            // An empty file is a good database for SQLite, but not a copy.
+            command.CommandText = "PRAGMA user_version";
+            damaged += isGood && command.ExecuteScalar() is long and > 0 ? 0 : 1;
         }
 
         Tell($"COPIES {files.Length} {damaged} {_service.CopyError}");
@@ -199,12 +203,17 @@ internal sealed class FastCounter(string photoRoot, string dataFolder, int seed,
 
     private async Task GoToNextPhotoAsync()
     {
-        string before = VisiblePhoto();
-        Tell("GO");
+        IReadOnlyList<Photo> photos = await PhotosAsync(Text("CameraFolder")!);
+        int number = int.Parse(Text("PhotoPosition")!.Split(' ')[0], CultureInfo.InvariantCulture);
+        ComboBox cameras = Find<ComboBox>("CameraFolders");
+        bool isLast = number == photos.Count;
+        Photo next = isLast
+            ? await FirstNotFinishedAsync((string)cameras.Items[1 - cameras.SelectedIndex]!)
+            : photos[number];
+        Tell($"GO {NameOf(next)}");
         WaitForAnswer();
-        if (Text("PhotoPosition")!.Split(" of ") is [string number, string all] && number == all)
+        if (isLast)
         {
-            ComboBox cameras = Find<ComboBox>("CameraFolders");
             cameras.SelectedIndex = 1 - cameras.SelectedIndex;
         }
         else
@@ -212,9 +221,37 @@ internal sealed class FastCounter(string photoRoot, string dataFolder, int seed,
             Press(PhysicalKey.ArrowRight);
         }
 
-        await WaitAsync(() => Find<Image>("Picture").Source is not null && VisiblePhoto() != before);
+        await WaitAsync(() => Find<Image>("Picture").Source is not null && VisiblePhoto() == NameOf(next));
         Tell($"SHOWS {VisiblePhoto()}");
     }
+
+    // The app reads the time of each photo. The test does this only one time, because it needs much time.
+    private async Task<IReadOnlyList<Photo>> PhotosAsync(string camera)
+    {
+        if (!_photos.TryGetValue(camera, out IReadOnlyList<Photo>? photos))
+        {
+            photos = (await _service.OpenCameraFolderAsync(photoRoot, camera)).Photos;
+            _photos.Add(camera, photos);
+        }
+
+        return photos;
+    }
+
+    private async Task<Photo> FirstNotFinishedAsync(string camera)
+    {
+        IReadOnlyList<Photo> photos = await PhotosAsync(camera);
+        foreach (Photo photo in photos)
+        {
+            if ((await _service.ReadCountAsync(photo)).State == PhotoState.NotCounted)
+            {
+                return photo;
+            }
+        }
+
+        return photos[0];
+    }
+
+    private static string NameOf(Photo photo) => $"{photo.CameraFolder} / {photo.VisitFolder} / {photo.Path}";
 
     private string VisiblePhoto() => $"{Text("CameraFolder")} / {Text("VisitFolder")} / {Text("FileName")}";
 

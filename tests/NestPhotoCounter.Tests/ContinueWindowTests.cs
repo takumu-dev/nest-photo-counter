@@ -99,6 +99,88 @@ public sealed class ContinueWindowTests : WindowTest
     }
 
     [AvaloniaFact]
+    public async Task The_visible_photo_shows_again_when_its_disk_has_another_letter()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        string other = Root.Folder + " E";
+        Directory.Move(Root.Folder, other);
+
+        await Window.OpenPhotoRootAsync(other);
+
+        await WaitForAsync(() => Text("PhotoRoot") == other && Text("PhotoPosition") == "2 of 3");
+    }
+
+    [AvaloniaFact]
+    public async Task My_work_does_not_forget_the_photo_when_its_disk_has_another_letter()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        string other = Root.Folder + " E";
+        Directory.Move(Root.Folder, other);
+        Press(PhysicalKey.F2);
+        await WaitForAsync(() => Text("Message") == Texts.DiskIsGone(Root.Folder));
+
+        await Window.OpenPhotoRootAsync(other);
+
+        await WaitForAsync(() => Text("PhotoRoot") == other && Text("PhotoPosition") == "2 of 3");
+    }
+
+    [AvaloniaFact]
+    public async Task Another_photo_root_shows_my_work_while_the_first_one_is_there()
+    {
+        AddThreeVisits();
+        using PhotoRoot other = new();
+        // The same names as on the first disk, for example on a copy.
+        other.AddPhoto($"{Camera}/2026-06-14/IMG_0001.JPG");
+        await OpenAsync(Camera);
+
+        await Window.OpenPhotoRootAsync(other.Folder);
+
+        Assert.True(Find<Control>("WorkArea").IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task Undo_works_after_the_disk_has_another_letter()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1, PhysicalKey.A);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        Press(PhysicalKey.Digit2, PhysicalKey.C);
+        await WaitForSavedAsync();
+        string other = Root.Folder + " E";
+        Directory.Move(Root.Folder, other);
+        await Window.OpenPhotoRootAsync(other);
+        await WaitForAsync(() => Text("PhotoRoot") == other && Text("PhotoPosition") == "2 of 3");
+
+        PressUndo();
+        await WaitForAsync(() => Lines() is ["Mute swan: _ _ _"]);
+        PressUndo();
+        await WaitForAsync(() => Lines() is []);
+        PressUndo();
+
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 3" && Lines() is ["White stork: _ _ _"]);
+        Assert.Equal(other, Text("PhotoRoot"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_click_confirms_the_name_too()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        Restart();
+        await ShowAsync();
+
+        Click("Continue");
+
+        await WaitForAsync(() => Text("PhotoPosition") == "2 of 3");
+    }
+
+    [AvaloniaFact]
     public async Task A_last_photo_that_is_gone_does_not_stop_the_start()
     {
         AddThreeVisits();

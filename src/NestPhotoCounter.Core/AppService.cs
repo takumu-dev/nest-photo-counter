@@ -132,9 +132,10 @@ public sealed class AppService : IDisposable
     private CameraWork WorkOf(string photoRoot, string cameraFolder)
     {
         List<Photo> photos;
+        int outside;
         try
         {
-            photos = PhotoLibrary.FindPhotos(photoRoot, cameraFolder).Photos;
+            (photos, outside) = PhotoLibrary.FindPhotos(photoRoot, cameraFolder);
         }
         catch (Exception error) when (
             error is IOException or UnauthorizedAccessException && PhotoLibrary.IsFolderThere(photoRoot))
@@ -153,7 +154,8 @@ public sealed class AppService : IDisposable
                         visit.Key,
                         visit.Count(photo => finished.Contains((photo.VisitFolder, photo.Path))),
                         visit.Count())),
-            ]);
+            ],
+            outside);
     }
 
     private static async Task<CameraFolder> OpenCameraFolder(

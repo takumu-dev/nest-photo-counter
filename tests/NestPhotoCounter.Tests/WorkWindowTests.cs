@@ -174,6 +174,49 @@ public sealed class WorkWindowTests : WindowTest
         SetReadsFail(false);
     }
 
+    [AvaloniaFact]
+    public async Task A_camera_folder_without_its_saved_counts_does_not_open()
+    {
+        AddThreeVisits();
+        await StartAsync();
+        SetReadsFail(true);
+
+        ClickRow(0);
+
+        await WaitForAsync(() => Text("Message")?.Contains("saved counts", StringComparison.Ordinal) == true);
+        Assert.Null(Text("PhotoPosition"));
+        SetReadsFail(false);
+    }
+
+    [AvaloniaFact]
+    public async Task The_user_knows_when_a_visit_folder_is_gone()
+    {
+        AddThreeVisits();
+        await StartAsync();
+        Directory.Delete(Path.Combine(Root.Folder, Camera, "2026-06-21"), recursive: true);
+
+        ClickRow(2);
+
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 2");
+        Assert.Equal(Texts.VisitIsGone, Text("Hint"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_user_knows_about_photos_that_are_in_no_visit_folder()
+    {
+        // Without this, the numbers do not agree with a manual count of the camera folders.
+        AddThreeVisits();
+        Root.AddPhoto($"{Camera}/IMG_0009.JPG");
+        Root.AddPhoto($"{OtherCamera}/IMG_0009.JPG");
+        Root.AddPhoto($"{OtherCamera}/IMG_0010.JPG");
+
+        await StartAsync();
+
+        Assert.Equal(Texts.OutsideVisitFolders(3), Text("Notice"));
+        Assert.True(Find<Control>("Notice").IsEffectivelyVisible);
+        Assert.Equal("0 of 3 finished", Text("AllWork"));
+    }
+
     private string[] Rows() =>
         [.. Find<ListBox>("Work").Items.Cast<WorkRow>().Select(row => $"{row.Name}: {row.Text}")];
 
