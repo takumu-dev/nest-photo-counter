@@ -43,10 +43,20 @@ types is one change, although the app saves each character.
 
 **Observer**: A person who counts. _Avoid_: user, when the text is about the author of a count.
 
+**Progress**: The number of finished photos and of all photos in a visit folder or a camera folder.
+Only photos that are on the disk now are in these numbers. The screen "My work" shows them.
+
+**Last photo**: The photo that was open when the app stopped. The app saves it before it shows the
+photo, and continues there after a start.
+
 **Count type**: First count or check count. A check count is a second count by another person.
 
 **Migration**: One numbered step that changes the tables of the database. The database saves the
 number of its last step.
+
+**Copy of the database**: A file that the app makes at each start. It keeps the copies of the last
+10 starts, and the first copy of each of the last 10 days with a start. _Avoid_: backup, which is a
+file that the user saves.
 
 **Fingerprint**: The SHA-256 value of all bytes of a photo file.
 

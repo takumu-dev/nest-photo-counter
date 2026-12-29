@@ -43,5 +43,17 @@ internal static class Migrations
         ALTER TABLE result ADD COLUMN state TEXT CHECK (state IN ('no birds', 'not clear'));
         ALTER TABLE result ADD COLUMN note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 500);
         """,
+        """
+        -- One row: the app opens again with this observer at this photo.
+        CREATE TABLE last_use (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            observer_id BLOB NOT NULL CHECK (length(observer_id) = 16),
+            count_type TEXT NOT NULL CHECK (count_type IN ('first', 'check')),
+            photo_root TEXT NOT NULL,
+            camera_folder TEXT NOT NULL,
+            visit_folder TEXT NOT NULL,
+            path TEXT NOT NULL
+        ) STRICT;
+        """,
     ];
 }

@@ -138,6 +138,7 @@ public sealed class MainWindowTests : WindowTest
         }
 
         // Only the bottom of the picture can be missing. There the message hides no birds.
+        Window.UpdateLayout();
         Control message = Find<TextBlock>("Message");
         Control area = Find<Panel>("PhotoArea");
         Assert.True(message.TranslatePoint(default, area)!.Value.Y > area.Bounds.Height * 0.8);
@@ -180,10 +181,10 @@ public sealed class MainWindowTests : WindowTest
         Directory.Delete(Root.Folder, recursive: true);
 
         Find<ComboBox>("CameraFolders").SelectedItem = Camera;
-        await WaitForAsync(() => Text("Message")?.Contains("disk is connected", StringComparison.Ordinal) == true);
+        await WaitForAsync(() => Text("Message") == Texts.DiskIsGone(Root.Folder));
 
         await Window.OpenPhotoRootAsync(Root.Folder);
-        Assert.Contains("disk is connected", Text("Message"), StringComparison.Ordinal);
+        Assert.Equal(Texts.DiskIsGone(Root.Folder), Text("Message"));
         Assert.Equal(0, Find<ComboBox>("CameraFolders").ItemCount);
     }
 
@@ -216,8 +217,9 @@ public sealed class MainWindowTests : WindowTest
 
         Assert.Equal($"{Texts.OutsideVisitFolders(1)}\n\n{Texts.UnreadablePhotos(1)}", Text("Notice"));
 
+        // "My work" does not read the photos.
         await Window.OpenPhotoRootAsync(Root.Folder);
-        Assert.Null(Text("Notice"));
+        Assert.Equal(Texts.OutsideVisitFolders(1), Text("Notice"));
     }
 
     [AvaloniaFact]

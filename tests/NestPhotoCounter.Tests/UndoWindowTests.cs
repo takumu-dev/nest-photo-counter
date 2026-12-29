@@ -40,8 +40,7 @@ public sealed class UndoWindowTests : WindowTest
 
         // An undo is also a saved change.
         await WaitForSavedAsync();
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal([$"{Stork}: 1 _ _"], Lines());
         // The changes of an earlier start stay.
         PressUndo();
@@ -66,9 +65,25 @@ public sealed class UndoWindowTests : WindowTest
         Assert.Equal(Texts.Counted, Text("State"));
         await WaitForSavedAsync();
 
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal([$"{Stork}: 1 _ _"], Lines());
+    }
+
+    [AvaloniaFact]
+    public async Task Two_fast_undos_do_not_mix_two_photos()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1, PhysicalKey.A);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        Press(PhysicalKey.Digit2);
+
+        PressUndo();
+        PressUndo();
+
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 3" && Lines() is ["White stork: _ _ _"]);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        Assert.Empty(Lines());
     }
 
     [AvaloniaFact]
@@ -119,8 +134,8 @@ public sealed class UndoWindowTests : WindowTest
         PressUndo();
         await WaitForAsync(() => Text("Message")?.Contains("disk is connected", StringComparison.Ordinal) == true);
 
+        // The app opens the photo itself when it is back.
         Directory.Move($"{folder}-gone", folder);
-        Find<ComboBox>("CameraFolders").SelectedItem = Camera;
         await WaitForAsync(() => Text("CameraFolder") == Camera);
         Assert.Equal(Texts.NotClear, Text("State"));
         PressUndo();
@@ -144,13 +159,14 @@ public sealed class UndoWindowTests : WindowTest
         File.Delete(Path.Combine(Root.Folder, Camera, "2026-06-21", "IMG_0001.JPG"));
 
         PressUndo();
-        await WaitForAsync(() => Text("PhotoPosition") == "1 of 2");
+        // The first photo that is not finished.
+        await WaitForAsync(() => Text("PhotoPosition") == "2 of 2");
         Assert.Equal(
             $"{Texts.UndoPhotoIsGone}\n{Texts.NotFinished("2026-06-14/a.jpg", [Stork])}", Text("Hint"));
-        Assert.Equal(Texts.NotClear, Text("State"));
 
         // The changes of the photo that is gone do not block the changes before them.
         PressUndo();
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 2");
         Assert.Equal(Texts.NotCounted, Text("State"));
         PressUndo();
         await WaitForAsync(() => Text("CameraFolder") == "CAM02_SiteB" && Lines().Length == 0);

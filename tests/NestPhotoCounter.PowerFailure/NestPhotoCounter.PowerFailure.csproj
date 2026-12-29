@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>power-failure-guest</AssemblyName>
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- It brings the test platform of Avalonia that needs no screen. -->
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/NestPhotoCounter.App/NestPhotoCounter.App.csproj" />
+    <ProjectReference Include="../NestPhotoCounter.TestPhotos/NestPhotoCounter.TestPhotos.csproj" />
+  </ItemGroup>
+</Project>

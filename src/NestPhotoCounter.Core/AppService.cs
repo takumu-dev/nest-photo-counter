@@ -32,6 +32,9 @@ public sealed class AppService : IDisposable
             Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         "nest-photo-counter");
 
+    /// <summary>The reason why the app made no copy of the database at this start, or null.</summary>
+    public string? CopyError => _store.CopyError;
+
     /// <summary>The folder of the database.</summary>
     public string DataFolder => _store.Folder;
 
@@ -64,6 +67,35 @@ public sealed class AppService : IDisposable
             return folder.Photos.Where(photo => finished.Contains((photo.VisitFolder, photo.Path))).ToHashSet();
         });
 
+    /// <summary>
+    /// Saves the photo that is on the screen. The next start of the app continues there. It is on the disk
+    /// when the task is complete.
+    /// </summary>
+    /// <exception cref="IOException">The app cannot save, for example because the disk is full.</exception>
+    public Task SaveLastPhotoAsync(Photo photo) => Task.Run(() => _store.SaveLastPhoto(photo, Observer));
+
+    /// <summary>Gives the photo of <see cref="SaveLastPhotoAsync"/>, or null. Its disk can be gone.</summary>
+    /// <exception cref="IOException">The app cannot read the database.</exception>
+    public Task<Photo?> ReadLastPhotoAsync() => Task.Run(() => _store.ReadLastPhoto(Observer));
+
+    /// <summary>Gives the progress of the observer in each camera folder of a photo root.</summary>
+    /// <exception cref="IOException">The disk is not there, or the app cannot read the database.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not open the photo root.</exception>
+    public Task<IReadOnlyList<CameraWork>> FindWorkAsync(string photoRoot, CancellationToken cancel = default) =>
+        Task.Run<IReadOnlyList<CameraWork>>(
+            () =>
+            {
+                List<CameraWork> work = [];
+                foreach (string name in PhotoLibrary.FindCameraFolders(photoRoot))
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    work.Add(WorkOf(photoRoot, name));
+                }
+
+                return work;
+            },
+            cancel);
+
     public void Dispose() => _store.Dispose();
 
     /// <summary>Gives the names of the camera folders in a photo root.</summary>
@@ -92,6 +124,39 @@ public sealed class AppService : IDisposable
     /// disk that is gone.
     /// </summary>
     public Task<bool> IsPhotoThereAsync(Photo photo) => Task.Run(() => PhotoLibrary.IsThere(photo));
+
+    /// <summary>Tells if a photo root, or a camera folder in it, is on the disk.</summary>
+    public Task<bool> IsFolderThereAsync(string photoRoot, string cameraFolder = "") =>
+        Task.Run(() => PhotoLibrary.IsFolderThere(Path.Combine(photoRoot, cameraFolder)));
+
+    private CameraWork WorkOf(string photoRoot, string cameraFolder)
+    {
+        List<Photo> photos;
+        int outside;
+        try
+        {
+            (photos, outside) = PhotoLibrary.FindPhotos(photoRoot, cameraFolder);
+        }
+        catch (Exception error) when (
+            error is IOException or UnauthorizedAccessException && PhotoLibrary.IsFolderThere(photoRoot))
+        {
+            return new CameraWork(cameraFolder, [], IsReadable: false);
+        }
+
+        HashSet<(string VisitFolder, string Path)> finished = _store.FindFinished(cameraFolder, Observer);
+        return new CameraWork(
+            cameraFolder,
+            [
+                .. photos
+                    .GroupBy(photo => photo.VisitFolder, StringComparer.Ordinal)
+                    .OrderBy(visit => visit.Key, StringComparer.Ordinal)
+                    .Select(visit => new VisitWork(
+                        visit.Key,
+                        visit.Count(photo => finished.Contains((photo.VisitFolder, photo.Path))),
+                        visit.Count())),
+            ],
+            outside);
+    }
 
     private static async Task<CameraFolder> OpenCameraFolder(
         string photoRoot, string name, IProgress<int>? progress, CancellationToken cancel)

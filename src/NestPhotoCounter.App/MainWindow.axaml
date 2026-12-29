@@ -62,6 +62,15 @@
     <Style Selector="TextBlock.state.finished">
       <Setter Property="Foreground" Value="#8FD694" />
     </Style>
+    <Style Selector="Grid.work">
+      <Setter Property="Margin" Value="20,0,0,0" />
+    </Style>
+    <Style Selector="Grid.work.camera">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Grid.work.camera > TextBlock.name">
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
     <Style Selector="TextBlock.saveState">
       <Setter Property="Foreground" Value="#8FD694" />
     </Style>
@@ -71,14 +80,17 @@
   </Window.Styles>
   <Panel>
     <DockPanel>
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" Margin="12">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="12">
         <Button Name="SelectPhotoRoot" Content="{x:Static app:Texts.SelectPhotoRoot}" Click="OnSelectPhotoRoot"
                 IsEnabled="{Binding IsReady}" />
-        <TextBlock Grid.Column="1" Text="{Binding PhotoRoot}" Margin="12,0" VerticalAlignment="Center"
+        <TextBlock Name="PhotoRoot" Grid.Column="1" Text="{Binding PhotoRoot}" Margin="12,0" VerticalAlignment="Center"
                    TextTrimming="PrefixCharacterEllipsis" />
+        <app:KeyButton x:Name="MyWork" Grid.Column="3" Key="{x:Static app:Texts.MyWorkKey}"
+                       Text="{x:Static app:Texts.MyWork}" Click="OnMyWork" Margin="0,0,12,0"
+                       IsVisible="{Binding PhotoRoot, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <app:KeyButton x:Name="Larger" Grid.Column="2" Key="Z" Text="{x:Static app:Texts.Larger}" Click="OnLarger"
                        Margin="0,0,12,0" IsVisible="{Binding HasPhotos}" />
-        <ComboBox Name="CameraFolders" Grid.Column="3" MinWidth="260"
+        <ComboBox Name="CameraFolders" Grid.Column="4" MinWidth="260"
                   AutomationProperties.Name="{x:Static app:Texts.CameraFolder}"
                   PlaceholderText="{x:Static app:Texts.SelectCameraFolder}"
                   IsEnabled="{Binding CameraFolders.Count}"
@@ -222,6 +234,53 @@
         <Image Name="Picture" Source="{Binding Picture}" Stretch="Uniform"
                RenderOptions.BitmapInterpolationMode="HighQuality"
                AutomationProperties.Name="{x:Static app:Texts.Photo}" />
+        <DockPanel Name="WorkArea" Margin="24" MaxWidth="820"
+                   IsVisible="{Binding Work, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="12,0,12,12">
+            <TextBlock Text="{x:Static app:Texts.MyWork}" FontSize="24" />
+            <TextBlock Name="WorkObserver" Grid.Column="1" Text="{Binding Count.Observer}" FontSize="18"
+                       FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Text="{x:Static app:Texts.AllCameras}" Margin="0,8,0,0" FontSize="16" />
+            <TextBlock Name="AllWork" Grid.Row="1" Grid.Column="1" Text="{Binding AllWork}" Margin="0,8,0,0"
+                       FontSize="16" HorizontalAlignment="Right" />
+          </Grid>
+          <TextBlock DockPanel.Dock="Bottom" Text="{x:Static app:Texts.MyWorkHelp}" Foreground="#B8B8B8"
+                     Margin="12,12,12,0" TextWrapping="Wrap" />
+          <ListBox Name="Work" ItemsSource="{Binding Work}" Background="Transparent" Tapped="OnWorkTapped"
+                   AutomationProperties.Name="{x:Static app:Texts.MyWork}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="app:WorkRow">
+                <Grid Classes="work" Classes.camera="{Binding IsCamera}" ColumnDefinitions="*,180,24,160">
+                  <TextBlock Classes="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  <ProgressBar Grid.Column="1" Value="{Binding Finished, Mode=OneWay}" Maximum="{Binding Photos}"
+                               IsVisible="{Binding HasPhotos}" />
+                  <!-- The sign and the numbers tell it too, for a person who cannot see the color. -->
+                  <TextBlock Grid.Column="2" Text="{x:Static app:Texts.FinishedMark}" Foreground="#8FD694"
+                             HorizontalAlignment="Right" IsVisible="{Binding IsFinished}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Text}" TextAlignment="Right" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+        <Border Name="ContinueArea" Background="#2B2B2B" BorderBrush="#7CC4FF" BorderThickness="1" CornerRadius="6"
+                Padding="28" MaxWidth="640" HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="{Binding LastPhoto, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{x:Static app:Texts.AreYou}" FontSize="18" />
+            <TextBlock Name="ContinueObserver" Text="{Binding Count.Observer}" FontSize="30" FontWeight="Bold"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{x:Static app:Texts.NameIsSaved}" Foreground="#B8B8B8" Margin="0,0,0,12" />
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="{x:Static app:Texts.LastPhoto}" />
+              <TextBlock Name="ContinuePhoto" Grid.Column="1" Text="{Binding LastPhotoText}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Classes="label" Text="{x:Static app:Texts.PhotoFolder}" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LastPhoto.PhotoRoot}" TextWrapping="Wrap" />
+            </Grid>
+            <app:KeyButton x:Name="Continue" Key="{x:Static app:Texts.EnterKey}" Text="{x:Static app:Texts.Continue}"
+                           Click="OnContinue" Margin="0,16,0,0" />
+          </StackPanel>
+        </Border>
         <Border Classes="message" Background="#D0141414" Padding="16" MaxWidth="600" HorizontalAlignment="Center"
                 Classes.onPicture="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
                 IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">

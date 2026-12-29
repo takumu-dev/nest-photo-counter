@@ -32,8 +32,7 @@ public sealed class StateWindowTests : WindowTest
         Assert.Equal("3 of 3", Text("PhotoPosition"));
         Assert.Equal(Texts.NoBirds, Text("State"));
 
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal(Texts.NoBirds, Text("State"));
         Assert.Equal(Texts.Saved, Text("SaveState"));
         Assert.False(Find<TextBlock>("NoLines").IsVisible);
@@ -91,8 +90,12 @@ public sealed class StateWindowTests : WindowTest
         string position = key == PhysicalKey.B ? "2 of 3" : "1 of 3";
         await WaitForAsync(() => Text("PhotoPosition") == position);
         await WaitForAsync(() => Lines().Length == 0);
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
+        if (key == PhysicalKey.B)
+        {
+            await PressAsync(PhysicalKey.ArrowLeft, "1 of 3");
+        }
+
         Assert.Empty(Lines());
         Assert.Equal(key == PhysicalKey.B ? Texts.NoBirds : Texts.NotClear, Text("State"));
     }
@@ -255,8 +258,7 @@ public sealed class StateWindowTests : WindowTest
         Assert.Equal(Texts.NotCounted, Text("State"));
         await WaitForSavedAsync();
 
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal("\"Egg\" b1 æøå ÆØÅ\nline 2", Find<TextBox>("Note").Text);
         Assert.Equal(Texts.Saved, Text("SaveState"));
         await PressAsync(PhysicalKey.Space, "2 of 3");
@@ -293,8 +295,7 @@ public sealed class StateWindowTests : WindowTest
         Assert.Equal(Texts.NoteIsFull, Text("Hint"));
         await WaitForSavedAsync();
 
-        Restart();
-        await OpenAsync(Camera);
+        await RestartAndContinueAsync();
         Assert.Equal(new string('ø', 500), Find<TextBox>("Note").Text);
     }
 

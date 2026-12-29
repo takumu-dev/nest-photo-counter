@@ -117,7 +117,7 @@ public sealed class CountStoreTests : IDisposable
     [Fact]
     public async Task The_database_has_the_time_of_the_last_change()
     {
-        FixedClock clock = new(new(2026, 6, 14, 12, 30, 5, TimeSpan.FromHours(2)));
+        FixedClock clock = new() { Now = new(2026, 6, 14, 12, 30, 5, TimeSpan.FromHours(2)) };
         AppService service = Track(new(_root.DataFolder, clock, Migrations.All));
         await service.OpenDatabaseAsync();
         Photo photo = await PhotoAsync(service);
@@ -202,9 +202,8 @@ public sealed class CountStoreTests : IDisposable
     {
         AppService old = await StartAsync();
         await old.SaveCountAsync(await PhotoAsync(old), CountOf(old, adults: 7));
-        // A new database, or one that needs no migration, needs no copy.
+        // A new database has nothing to copy.
         old.Dispose();
-        (await StartAsync()).Dispose();
         Assert.False(Directory.Exists(old.Store.CopyFolder));
 
         AppService service = await StartAsync([.. Migrations.All, "ALTER TABLE photo ADD COLUMN size INTEGER"]);
@@ -213,11 +212,9 @@ public sealed class CountStoreTests : IDisposable
         Assert.Equal(0L, Ask(service, "SELECT count(size) FROM photo"));
         string copy = Assert.Single(Directory.GetFiles(service.Store.CopyFolder));
         Assert.EndsWith(".sqlite", copy, StringComparison.Ordinal);
-        await using SqliteConnection connection = new($"Data Source={copy};Mode=ReadOnly;Pooling=False");
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(7L, Ask(connection, "SELECT adults FROM species_line"));
-        Assert.Equal((long)Migrations.All.Count, Ask(connection, "PRAGMA user_version"));
-        Assert.Equal(0L, Ask(connection, "SELECT count(*) FROM pragma_table_info('photo') WHERE name = 'size'"));
+        Assert.Equal(7L, Database.Ask(copy, "SELECT adults FROM species_line"));
+        Assert.Equal((long)Migrations.All.Count, Database.Ask(copy, "PRAGMA user_version"));
+        Assert.Equal(0L, Database.Ask(copy, "SELECT count(*) FROM pragma_table_info('photo') WHERE name = 'size'"));
     }
 
     [Fact]
@@ -385,16 +382,8 @@ public sealed class CountStoreTests : IDisposable
     private static PhotoCount CountOf(AppService service, int adults) =>
         PhotoCount.Empty.AddLine(service.Species[0]).SetNumber(service.Species[0], CountBox.Adults, adults);
 
-    private static object? Ask(AppService service, string question) => Ask(service.Store.Connection, question);
-
-    private static object? Ask(SqliteConnection connection, string question)
-    {
-        using SqliteCommand command = connection.CreateCommand();
-#pragma warning disable CA2100 // The text comes from this test and not from a user.
-        command.CommandText = question;
-#pragma warning restore CA2100
-        return command.ExecuteScalar();
-    }
+    private static object? Ask(AppService service, string question) =>
+        Database.Ask(service.Store.Connection, question);
 
     private AppService Track(AppService service)
     {
@@ -412,11 +401,4 @@ public sealed class CountStoreTests : IDisposable
     private async Task<Photo> PhotoAsync(AppService service, string camera = Camera, int index = 0) =>
         (await service.OpenCameraFolderAsync(_root.Folder, camera, null, TestContext.Current.CancellationToken))
             .Photos[index];
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
-    }
 }

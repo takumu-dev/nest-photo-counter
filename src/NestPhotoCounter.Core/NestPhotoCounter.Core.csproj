@@ -5,5 +5,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NestPhotoCounter.Tests" />
+    <InternalsVisibleTo Include="power-failure-guest" />
   </ItemGroup>
 </Project>
