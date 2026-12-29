@@ -476,6 +476,13 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         using (ILockedFramebuffer pixels = picture.Lock())
         {
             result = codec.GetPixels(form, pixels.Address, pixels.RowBytes, SKCodecOptions.Default);
+            if (result == SKCodecResult.IncompleteInput)
+            {
+                // The missing part has no color. Without this, the desktop behind the window shows there.
+                using SKSurface surface = SKSurface.Create(
+                    form.WithAlphaType(SKAlphaType.Premul), pixels.Address, pixels.RowBytes);
+                surface.Canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);
+            }
         }
 
         switch (result)
