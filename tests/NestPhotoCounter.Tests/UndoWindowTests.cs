@@ -208,10 +208,14 @@ public sealed class UndoWindowTests : WindowTest
         cameras.SelectedItem = "CAM02_SiteB";
         await WaitForAsync(() => Text("CameraFolder") == "CAM02_SiteB");
 
+        // The second undo waits, because the last changes are not saved yet.
+        using SemaphoreSlim gate = HoldSaves();
+        Press(PhysicalKey.Digit1);
         PressUndo();
-        // The app now reads the folder of the change.
-        Assert.Null(Text("CameraFolder"));
+        PressUndo();
+        Assert.Equal("CAM02_SiteB", Text("CameraFolder"));
         cameras.SelectedItem = "CAM03_SiteC";
+        gate.Release(1);
         await WaitForAsync(() => Text("CameraFolder") == "CAM03_SiteC");
         await SettleAsync();
 
@@ -247,7 +251,12 @@ public sealed class UndoWindowTests : WindowTest
         // In the note, this is the undo of the text box.
         PressUndo();
         Assert.Equal("", Find<TextBox>("Note").Text ?? "");
+        // A new text after that is a new change.
+        Window.KeyTextInput("Rain");
         Press(PhysicalKey.Enter);
+        PressUndo();
+        Assert.Equal("", Find<TextBox>("Note").Text ?? "");
+        Assert.Equal(Texts.NotClear, Text("State"));
         PressUndo();
         Assert.Equal(Texts.NotCounted, Text("State"));
 
