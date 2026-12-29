@@ -348,22 +348,26 @@ internal sealed class MainViewModel(AppService service) : INotifyPropertyChanged
         }
 
         // The disk can have another letter since this change.
-        if (changed.InPhotoRoot(PhotoRoot!) is var here && await service.IsPhotoThereAsync(here))
-        {
-            changed = here;
-        }
-
-        if (changed.IsSameAs(Photo))
+        Photo here = changed.InPhotoRoot(PhotoRoot!);
+        if (here.IsSameAs(Photo))
         {
             Count.Hint = null;
         }
         else
         {
-            await ShowAgainAsync(changed, Texts.UndoPhotoIsGone);
+            bool isHere = await service.IsPhotoThereAsync(here);
+            // The user can do something else during this wait.
+            if (IsBusy || !changed.IsSameAs(Count.LastChanged))
+            {
+                return;
+            }
+
+            here = isHere ? here : changed;
+            await ShowAgainAsync(here, Texts.UndoPhotoIsGone);
         }
 
         // The user sees each change. If the photo cannot show because its disk is gone, they can undo later.
-        if (!IsBusy && changed.IsSameAs(Photo) && Count.CanMark)
+        if (!IsBusy && here.IsSameAs(Photo) && Count.CanMark && changed.IsSameAs(Count.LastChanged))
         {
             Count.Undo();
         }

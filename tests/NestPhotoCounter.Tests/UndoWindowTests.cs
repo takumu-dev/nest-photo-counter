@@ -70,6 +70,23 @@ public sealed class UndoWindowTests : WindowTest
     }
 
     [AvaloniaFact]
+    public async Task Two_fast_undos_do_not_mix_two_photos()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1, PhysicalKey.A);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        Press(PhysicalKey.Digit2);
+
+        PressUndo();
+        PressUndo();
+
+        await WaitForAsync(() => Text("PhotoPosition") == "1 of 3" && Lines() is ["White stork: _ _ _"]);
+        await PressAsync(PhysicalKey.ArrowRight, "2 of 3");
+        Assert.Empty(Lines());
+    }
+
+    [AvaloniaFact]
     public async Task An_undo_opens_another_camera_folder_and_another_photo_root()
     {
         AddThreeVisits();
