@@ -46,6 +46,7 @@ These two states have no species. The app asks before it removes them. A photo t
 "Not clear" and can have a note.
 
 The app can undo the last 100 changes since its start. All actions are also possible with the mouse.
+A click in a box selects the old number, so that the new number replaces it.
 
 The app saves each change immediately. When it shows "Saved", the change is on the disk, also if the
 power fails after that. The counts are in the user data folder of the computer, and not in the folder
