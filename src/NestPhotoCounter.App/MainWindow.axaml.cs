@@ -127,10 +127,7 @@ internal sealed partial class MainWindow : Window
         if (_model.Work is not null)
         {
             Work.SelectedItem = _model.FirstRow;
-            Work.ScrollIntoView(Work.SelectedIndex);
-            // A new line has no control before the next layout of the window.
-            UpdateLayout();
-            Work.ContainerFromIndex(Work.SelectedIndex)?.Focus();
+            GiveKeysToRow();
         }
     }
 
@@ -186,9 +183,16 @@ internal sealed partial class MainWindow : Window
             ContinueAtLastPhoto();
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter && Work.IsKeyboardFocusWithin && Work.SelectedItem is WorkRow row)
+        else if (e.Key == Key.Enter && KeysAreWorkKeys() && Work.SelectedItem is WorkRow row)
         {
             Open(row);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Up or Key.Down && KeysAreWorkKeys() && !Work.IsKeyboardFocusWithin)
+        {
+            Work.SelectedIndex = Math.Clamp(
+                Work.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, Work.ItemCount - 1);
+            GiveKeysToRow();
             e.Handled = true;
         }
         else if (IsUndo(e))
@@ -331,6 +335,18 @@ internal sealed partial class MainWindow : Window
     private async void ShowWork() => await _model.ShowWorkAsync();
 
     private async void ContinueAtLastPhoto() => await _model.ContinueAsync();
+
+    // A click on an empty place takes the keyboard from the lines, but the user still sees a selected line.
+    private bool KeysAreWorkKeys() =>
+        _model.Work is not null && FocusManager?.GetFocusedElement() is not (Button or ComboBox);
+
+    private void GiveKeysToRow()
+    {
+        Work.ScrollIntoView(Work.SelectedIndex);
+        // A new line has no control before the next layout of the window.
+        UpdateLayout();
+        Work.ContainerFromIndex(Work.SelectedIndex)?.Focus();
+    }
 
     private async void Open(WorkRow row)
     {

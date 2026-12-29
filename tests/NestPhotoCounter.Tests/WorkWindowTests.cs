@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using NestPhotoCounter.App;
@@ -83,6 +85,26 @@ public sealed class WorkWindowTests : WindowTest
         Press(PhysicalKey.ArrowUp, PhysicalKey.Enter);
 
         await WaitForAsync(() => Text("PhotoPosition") == "3 of 4");
+        Assert.Equal("2026-06-21", Text("VisitFolder"));
+    }
+
+    [AvaloniaFact]
+    public async Task The_keyboard_still_works_after_a_click_on_an_empty_place()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.F2);
+        await WaitForWorkAsync();
+        Point empty = Find<Control>("PhotoArea").TranslatePoint(new Point(4, 4), Window)!.Value;
+
+        Window.MouseDown(empty, MouseButton.Left);
+        Window.MouseUp(empty, MouseButton.Left);
+        Press(PhysicalKey.ArrowDown);
+        Window.MouseDown(empty, MouseButton.Left);
+        Window.MouseUp(empty, MouseButton.Left);
+        Press(PhysicalKey.Enter);
+
+        await WaitForAsync(() => Text("PhotoPosition") == "2 of 3");
         Assert.Equal("2026-06-21", Text("VisitFolder"));
     }
 
