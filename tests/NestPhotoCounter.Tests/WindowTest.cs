@@ -155,9 +155,13 @@ public abstract class WindowTest : IAsyncDisposable
         ];
     }
 
-    private protected Button SpeciesButton(string name) =>
-        Find<ItemsControl>("SpeciesKeys").GetVisualDescendants().OfType<Button>()
+    private protected Button SpeciesButton(string name)
+    {
+        // The buttons are not there before the next layout of the window.
+        Window.UpdateLayout();
+        return Find<ItemsControl>("SpeciesKeys").GetVisualDescendants().OfType<Button>()
             .Single(button => button.DataContext is Species species && species.Name == name);
+    }
 
     private protected bool IsNotSaved() => Text("SaveState")?.StartsWith("Not saved", StringComparison.Ordinal) == true;
 

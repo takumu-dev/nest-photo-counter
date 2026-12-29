@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -5,6 +6,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using NestPhotoCounter.App;
 using Xunit;
@@ -43,8 +45,11 @@ public sealed class StateWindowTests : WindowTest
         AddThreeVisits();
         await OpenAsync(Camera);
 
-        // The system sends the key again and again while the user holds it.
-        for (int times = 0; times < 5; times++)
+        // The system sends the key again and again while the user holds it, also after the next photo is visible.
+        Window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
+        Window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
+        await WaitForAsync(() => Text("PhotoPosition") != "1 of 3");
+        for (int times = 0; times < 4; times++)
         {
             Window.KeyPressQwerty(PhysicalKey.B, RawInputModifiers.None);
             await SettleAsync();
@@ -583,6 +588,24 @@ public sealed class StateWindowTests : WindowTest
     }
 
     [AvaloniaFact]
+    public async Task The_window_draws_another_part_of_the_larger_photo_when_the_part_moves()
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Z);
+        byte[] middle = DrawnPhoto();
+        Assert.Equal(middle, DrawnPhoto());
+
+        PressShift(PhysicalKey.ArrowRight);
+        byte[] right = DrawnPhoto();
+        Assert.NotEqual(middle, right);
+
+        Panel area = Find<Panel>("PhotoArea");
+        Window.MouseMove(area.TranslatePoint(new Point(2, 2), Window)!.Value);
+        Assert.NotEqual(right, DrawnPhoto());
+    }
+
+    [AvaloniaFact]
     public async Task All_buttons_are_visible_on_a_small_laptop_screen()
     {
         AddThreeVisits();
@@ -611,6 +634,24 @@ public sealed class StateWindowTests : WindowTest
 
         // One line of a species is about 40 high.
         Assert.True(Find<ScrollViewer>("LinesArea").Bounds.Height >= 80);
+    }
+
+    /// <summary>The pixels of the photo in the window.</summary>
+    private byte[] DrawnPhoto()
+    {
+        Panel area = Find<Panel>("PhotoArea");
+        PixelPoint start = PixelPoint.FromPoint(area.TranslatePoint(default, Window)!.Value, 1);
+        using WriteableBitmap window = Window.CaptureRenderedFrame()!;
+        using ILockedFramebuffer pixels = window.Lock();
+        int width = (int)area.Bounds.Width * 4;
+        byte[] photo = new byte[width * (int)area.Bounds.Height];
+        for (int row = 0; row < (int)area.Bounds.Height; row++)
+        {
+            Marshal.Copy(
+                pixels.Address + ((start.Y + row) * pixels.RowBytes) + (start.X * 4), photo, row * width, width);
+        }
+
+        return photo;
     }
 
     /// <summary>The place of the full picture in the photo area. A part of it can be outside.</summary>

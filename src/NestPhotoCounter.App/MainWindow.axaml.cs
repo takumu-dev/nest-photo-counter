@@ -304,9 +304,13 @@ internal sealed partial class MainWindow : Window
 
     // This point of the photo stays at its place, and the photo grows around it. 0 is the left or the top
     // side, and 1 is the right or the bottom side.
-    private void ShowPart(double x, double y) =>
+    private void ShowPart(double x, double y)
+    {
         Picture.RenderTransformOrigin =
             new RelativePoint(Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1), RelativeUnit.Relative);
+        // A new origin alone does not draw the picture again.
+        Picture.InvalidateVisual();
+    }
 
     private void MovePart(Key key)
     {
