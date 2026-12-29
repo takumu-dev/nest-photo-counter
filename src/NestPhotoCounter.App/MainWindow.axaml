@@ -239,10 +239,10 @@
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="12,0,12,12">
             <TextBlock Text="{x:Static app:Texts.MyWork}" FontSize="24" />
             <TextBlock Name="WorkObserver" Grid.Column="1" Text="{Binding Count.Observer}" FontSize="18"
-                       FontWeight="Bold" VerticalAlignment="Center" />
+                       FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" />
             <TextBlock Grid.Row="1" Text="{x:Static app:Texts.AllCameras}" Margin="0,8,0,0" FontSize="16" />
             <TextBlock Name="AllWork" Grid.Row="1" Grid.Column="1" Text="{Binding AllWork}" Margin="0,8,0,0"
-                       FontSize="16" />
+                       FontSize="16" HorizontalAlignment="Right" />
           </Grid>
           <TextBlock DockPanel.Dock="Bottom" Text="{x:Static app:Texts.MyWorkHelp}" Foreground="#B8B8B8"
                      Margin="12,12,12,0" TextWrapping="Wrap" />
