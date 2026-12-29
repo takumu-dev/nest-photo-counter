@@ -167,7 +167,7 @@ public abstract class WindowTest : IAsyncDisposable
 
     private protected Button SpeciesButton(string name)
     {
-        // The buttons do not exist before the first layout with a photo.
+        // The buttons are not there before the next layout of the window.
         Window.UpdateLayout();
         return Find<ItemsControl>("SpeciesKeys").GetVisualDescendants().OfType<Button>()
             .Single(button => button.DataContext is Species species && species.Name == name);
