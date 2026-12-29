@@ -133,7 +133,7 @@ public sealed class DatabaseCopyTests : IDisposable
         await Assert.ThrowsAsync<IOException>(next.OpenDatabaseAsync);
 
         Assert.Equal(before, CopyNames());
-        Assert.Equal(11, (NumbersInCopies())[^1]);
+        Assert.Equal(11, NumbersInCopies()[^1]);
     }
 
     private string[] CopyNames() =>
