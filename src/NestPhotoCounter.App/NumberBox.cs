@@ -19,6 +19,16 @@ internal sealed class NumberBox : TextBox
     // Without this, the box gets no design.
     protected override Type StyleKeyOverride => typeof(TextBox);
 
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        // The new number replaces the old one, the same as after Tab. If not, a click and a 5 make 51 of a 1.
+        Focus();
+        SelectAll();
+        // Without this, the text box changes the selection when the mouse moves during the click.
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
     protected override void OnTextInput(TextInputEventArgs e)
     {
         if (e.Text?.All(char.IsAsciiDigit) != true)

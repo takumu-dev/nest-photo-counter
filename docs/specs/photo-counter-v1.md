@@ -151,7 +151,7 @@ A photo has one of these states:
 - A key acts only on the photo that is on the screen. When the user presses a key before the new photo is visible, the app ignores it. If it did not, a fast user could give a count to a photo that they did not see.
 - `Ctrl` and `Z` works for the last 100 changes since the start of the app. An undo is also a saved change. A number or a note that the user types is one change. While the user types in the note, `Ctrl` and `Z` changes only the text of the note.
 - `B`, and `Ctrl` and `Z`, act one time for each press. If the user holds the key down, the app does not mark or undo more.
-- All actions are also possible with the mouse.
+- All actions are also possible with the mouse. A click in a box selects the old number, the same as `Tab`, so that the new number replaces it.
 
 ### 5.4 Check photos
 

@@ -425,6 +425,43 @@ public sealed class CountingWindowTests : WindowTest
         await PressAsync(PhysicalKey.Space, "2 of 3");
     }
 
+    [AvaloniaTheory]
+    [InlineData(MouseButton.Left)]
+    [InlineData(MouseButton.Right)]
+    public async Task A_click_in_a_box_selects_the_old_number(MouseButton button)
+    {
+        AddThreeVisits();
+        await OpenAsync(Camera);
+        Press(PhysicalKey.Digit1, PhysicalKey.A);
+        NumberBox adults = LineBorders()[0].GetVisualDescendants().OfType<NumberBox>().First();
+        double middle = adults.Bounds.Height / 2;
+
+        foreach (double left in new[] { 1, adults.Bounds.Width / 2, adults.Bounds.Width - 2 })
+        {
+            // The second click is in a box that has the focus. The hand moves the mouse a little.
+            for (int click = 0; click < 2; click++)
+            {
+                Point place = adults.TranslatePoint(new Point(left, middle), Window)!.Value;
+                Window.MouseDown(place, button);
+                Window.MouseMove(place + new Point(2, 1), RawInputModifiers.LeftMouseButton);
+                Window.MouseUp(place + new Point(2, 1), button);
+                Assert.Equal(adults.Text, adults.SelectedText);
+            }
+
+            Window.KeyTextInput("5");
+            Assert.Equal([$"{Stork}: 5 _ _"], Lines());
+            Window.KeyTextInput("1");
+            Assert.Equal([$"{Stork}: 51 _ _"], Lines());
+        }
+
+        Click(adults);
+        Window.KeyTextInput("7");
+        await WaitForSavedAsync();
+        Restart();
+        await OpenAsync(Camera);
+        Assert.Equal([$"{Stork}: 7 _ _"], Lines());
+    }
+
     [AvaloniaFact]
     public async Task After_a_click_the_keys_go_to_the_photo_and_not_to_the_box_from_before()
     {
