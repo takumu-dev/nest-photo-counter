@@ -56,7 +56,7 @@ internal sealed class CountViewModel(AppService service) : INotifyPropertyChange
         // The text box can have no text at all.
         set
         {
-            if (CanMark && Change(_count.WithNote(value ?? ""), typedIn: this)
+            if (Change(_count.WithNote(value ?? ""), typedIn: this)
                 && _count.Note.Length == PhotoCount.MaximumNoteLength)
             {
                 Hint = Texts.NoteIsFull;

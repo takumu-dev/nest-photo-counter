@@ -46,7 +46,8 @@ internal sealed partial class MainWindow : Window
         Lines.AddHandler(GotFocusEvent, OnLineTouched, RoutingStrategies.Bubble);
         Lines.AddHandler(LostFocusEvent, (_, _) => _model.Count.EndTyping(), RoutingStrategies.Bubble);
         Note.LostFocus += (_, _) => _model.Count.EndTyping();
-        // The text box has its own undo while the user types. It must forget the note of the photo before.
+        // The text box has its own undo while the user types. Without this, it does not forget the photo
+        // before if both notes have the same text.
         Note.GotFocus += (_, _) =>
         {
             Note.IsUndoEnabled = false;

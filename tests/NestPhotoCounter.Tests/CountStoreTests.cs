@@ -288,6 +288,7 @@ public sealed class CountStoreTests : IDisposable
         AppService service = await StartAsync();
         Photo photo = await PhotoAsync(service);
         // A note is possible in each state, also without a count.
+        await service.SaveCountAsync(photo, PhotoCount.Empty.WithNote("The user continues to type."));
         await service.SaveCountAsync(photo, PhotoCount.Empty.WithNote(Note));
         await service.SaveCountAsync(
             await PhotoAsync(service, index: 1), CountOf(service, adults: 1).WithNote(new string('å', 500)));

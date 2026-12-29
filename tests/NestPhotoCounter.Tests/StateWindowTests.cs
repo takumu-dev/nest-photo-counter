@@ -273,22 +273,28 @@ public sealed class StateWindowTests : WindowTest
     }
 
     [AvaloniaFact]
-    public async Task The_undo_in_a_note_never_brings_back_the_note_of_another_photo()
+    public async Task The_undo_in_a_note_changes_only_what_the_user_typed_in_this_photo()
     {
         AddThreeVisits();
         await OpenAsync(Camera);
-        Press(PhysicalKey.M);
-        Window.KeyTextInput("First photo");
-        Press(PhysicalKey.Enter);
         await PressAsync(PhysicalKey.Space, "2 of 3");
-
         Press(PhysicalKey.M);
-        PressUndo();
-        PressUndo();
-        Assert.Equal("", Find<TextBox>("Note").Text ?? "");
+        Window.KeyTextInput("Fog");
         Press(PhysicalKey.Enter);
         await PressAsync(PhysicalKey.ArrowLeft, "1 of 3");
-        Assert.Equal("First photo", Find<TextBox>("Note").Text);
+        Press(PhysicalKey.M);
+        Window.KeyTextInput("Fog");
+        Press(PhysicalKey.Enter);
+
+        // The text is the same, so the text box does not see that it is the note of another photo.
+        await PressAsync(PhysicalKey.Space, "2 of 3");
+        Press(PhysicalKey.M);
+        PressUndo();
+        Assert.Equal("Fog", Find<TextBox>("Note").Text);
+
+        PressShift(PhysicalKey.Enter);
+        PressUndo();
+        Assert.Equal("Fog", Find<TextBox>("Note").Text);
     }
 
     [AvaloniaFact]
